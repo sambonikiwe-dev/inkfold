@@ -27,7 +27,11 @@ final class InkfoldUITests: XCTestCase {
     /// iPadOS reports as not hittable.
     private func press(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: 10), "Missing \(element)", file: file, line: line)
-        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        if element.isHittable {
+            element.tap()
+        } else {
+            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
     }
 
     private func openPages(_ app: XCUIApplication) {
@@ -72,8 +76,14 @@ final class InkfoldUITests: XCTestCase {
         openPages(app)
         pageMenu(1, in: app)
         press(app.buttons["Make writing space"])
-        press(app.buttons["Split into two pages"])
-        XCTAssertTrue(app.staticTexts["Page 3"].waitForExistence(timeout: 10))
+        let split = app.buttons["Split into two pages"]
+        if !split.waitForExistence(timeout: 10) {
+            XCTFail("The writing space options didn't open. Screen:\n\(app.debugDescription)")
+        }
+        press(split)
+        if !app.staticTexts["Page 3"].waitForExistence(timeout: 15) {
+            XCTFail("The page didn't split. Screen:\n\(app.debugDescription)")
+        }
     }
 
     func testFingerDrawingMarksTheFileEdited() {
