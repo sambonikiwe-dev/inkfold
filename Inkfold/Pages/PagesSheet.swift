@@ -142,14 +142,14 @@ struct PagesSheet: View {
                 Label("Insert saved template after", systemImage: "doc.on.doc")
             }
         }
-        Menu {
+        Section("Make writing space") {
             ForEach(SplitMode.allCases) { mode in
-                Button(mode.title) {
+                Button {
                     session.splitPage(at: index, mode: mode, style: style)
+                } label: {
+                    Label(mode.title, systemImage: "rectangle.split.1x2")
                 }
             }
-        } label: {
-            Label("Make writing space", systemImage: "rectangle.split.1x2")
         }
         Button {
             session.duplicatePage(at: index)
