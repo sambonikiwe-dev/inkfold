@@ -5,28 +5,40 @@ final class InkfoldUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func launch(withSample: Bool) -> XCUIApplication {
+    private func launch(withSample: Bool, extraArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         if withSample {
             app.launchArguments.append("-InkfoldUITestSample")
         }
+        app.launchArguments += extraArguments
         app.launch()
         return app
     }
 
-    private func openSample() -> XCUIApplication {
-        let app = launch(withSample: true)
+    private func openSample(extraArguments: [String] = []) -> XCUIApplication {
+        let app = launch(withSample: true, extraArguments: extraArguments)
         if !app.buttons["Done"].waitForExistence(timeout: 30) {
             XCTFail("The sample PDF didn't open in the reader. Screen:\n\(app.debugDescription)")
         }
         return app
     }
 
+    /// Taps the middle of an element, which still works for toolbar items that
+    /// iPadOS reports as not hittable.
+    private func press(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(element.waitForExistence(timeout: 10), "Missing \(element)", file: file, line: line)
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+
     private func openPages(_ app: XCUIApplication) {
-        app.buttons["Pages"].tap()
+        press(app.buttons["Pages"])
         if !app.staticTexts["Page 1"].waitForExistence(timeout: 10) {
             XCTFail("The Pages sheet didn't open. Screen:\n\(app.debugDescription)")
         }
+    }
+
+    private func pageMenu(_ number: Int, in app: XCUIApplication) {
+        app.staticTexts["Page \(number)"].press(forDuration: 1.2)
     }
 
     func testLibraryOffersToOpenAPDF() {
@@ -37,8 +49,11 @@ final class InkfoldUITests: XCTestCase {
     func testSampleOpensInReaderAndCloses() {
         let app = openSample()
         XCTAssertTrue(app.staticTexts["Saved"].exists)
-        app.buttons["Done"].tap()
-        XCTAssertTrue(app.staticTexts["Continue where you left off"].waitForExistence(timeout: 10))
+        press(app.buttons["Done"])
+        let row = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Inkfold Sample'")).firstMatch
+        if !row.waitForExistence(timeout: 15) {
+            XCTFail("The sample isn't listed after closing. Screen:\n\(app.debugDescription)")
+        }
     }
 
     func testInsertingAPageAddsARow() {
@@ -46,35 +61,26 @@ final class InkfoldUITests: XCTestCase {
         openPages(app)
         XCTAssertTrue(app.staticTexts["Page 2"].exists)
         XCTAssertFalse(app.staticTexts["Page 3"].exists)
-        app.buttons["Actions for page 2"].tap()
+        pageMenu(2, in: app)
         let insertAfter = app.buttons.matching(NSPredicate(format: "label ENDSWITH 'page after'")).firstMatch
-        XCTAssertTrue(insertAfter.waitForExistence(timeout: 5))
-        insertAfter.tap()
+        press(insertAfter)
         XCTAssertTrue(app.staticTexts["Page 3"].waitForExistence(timeout: 10))
     }
 
     func testSplittingAPageMakesTwo() {
         let app = openSample()
         openPages(app)
-        app.buttons["Actions for page 1"].tap()
-        let writingSpace = app.buttons["Make writing space"]
-        XCTAssertTrue(writingSpace.waitForExistence(timeout: 5))
-        writingSpace.tap()
-        let split = app.buttons["Split into two pages"]
-        XCTAssertTrue(split.waitForExistence(timeout: 5))
-        split.tap()
+        pageMenu(1, in: app)
+        press(app.buttons["Make writing space"])
+        press(app.buttons["Split into two pages"])
         XCTAssertTrue(app.staticTexts["Page 3"].waitForExistence(timeout: 10))
     }
 
     func testFingerDrawingMarksTheFileEdited() {
-        let app = openSample()
-        app.buttons["More"].tap()
-        let toggle = app.switches["Draw with finger"].exists ? app.switches["Draw with finger"] : app.buttons["Draw with finger"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-        toggle.tap()
-        let page = app.windows.firstMatch
-        let start = page.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.45))
-        let end = page.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
+        let app = openSample(extraArguments: ["-allowsFingerDrawing", "YES"])
+        let window = app.windows.firstMatch
+        let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.45))
+        let end = window.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: end)
         let changed = NSPredicate(format: "label == 'Edited' OR label == 'Saving…'")
         XCTAssertTrue(app.staticTexts.matching(changed).firstMatch.waitForExistence(timeout: 5), "Drawing didn't mark the file edited")
