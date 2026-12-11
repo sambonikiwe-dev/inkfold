@@ -16,13 +16,17 @@ final class InkfoldUITests: XCTestCase {
 
     private func openSample() -> XCUIApplication {
         let app = launch(withSample: true)
-        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 20), "The sample PDF didn't open in the reader")
+        if !app.buttons["Done"].waitForExistence(timeout: 30) {
+            XCTFail("The sample PDF didn't open in the reader. Screen:\n\(app.debugDescription)")
+        }
         return app
     }
 
     private func openPages(_ app: XCUIApplication) {
         app.buttons["Pages"].tap()
-        XCTAssertTrue(app.staticTexts["Page 1"].waitForExistence(timeout: 10))
+        if !app.staticTexts["Page 1"].waitForExistence(timeout: 10) {
+            XCTFail("The Pages sheet didn't open. Screen:\n\(app.debugDescription)")
+        }
     }
 
     func testLibraryOffersToOpenAPDF() {

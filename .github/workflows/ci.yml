@@ -51,10 +51,10 @@ jobs:
             -resultBundlePath build/TestResults.xcresult \
             -quiet
 
-      - name: Upload test results
+      - name: Show test failures
         if: ${{ failure() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-results
-          path: build/TestResults.xcresult
-          retention-days: 3
+        run: |
+          if [ -d build/TestResults.xcresult ]; then
+            xcrun xcresulttool get test-results tests --path build/TestResults.xcresult --compact \
+              | python3 .github/scripts/test_failures.py
+          fi
