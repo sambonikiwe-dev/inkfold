@@ -139,18 +139,18 @@ struct PDFReaderView: UIViewRepresentable {
         }
 
         func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
-            session.handlePencilGesture()
+            session.handlePencilGesture(isSqueeze: false)
         }
 
         @available(iOS 17.5, *)
         func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
-            session.handlePencilGesture()
+            session.handlePencilGesture(isSqueeze: false)
         }
 
         @available(iOS 17.5, *)
         func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
             guard squeeze.phase == .ended else { return }
-            session.handlePencilGesture()
+            session.handlePencilGesture(isSqueeze: true)
         }
     }
 }

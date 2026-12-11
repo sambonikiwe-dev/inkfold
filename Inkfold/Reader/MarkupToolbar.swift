@@ -20,6 +20,9 @@ struct MarkupToolbar: View {
                     Text("Erases whole strokes")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                } else if session.tool == .lasso {
+                    Divider().frame(height: 28)
+                    lassoControls
                 } else if session.tool == .textMarkup {
                     Divider().frame(height: 28)
                     textMarkupButtons
@@ -82,6 +85,38 @@ struct MarkupToolbar: View {
                         .background(index == selected ? Color.accentColor.opacity(0.18) : .clear, in: Circle())
                 }
                 .accessibilityLabel("Thickness \(index + 1)")
+            }
+        }
+    }
+
+    private var lassoControls: some View {
+        HStack(spacing: 10) {
+            Picker("Lasso action", selection: $session.lassoRecolours) {
+                Text("Move").tag(false)
+                Text("Recolour").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 190)
+            if session.lassoRecolours {
+                ForEach(Array(ToolPalette.penColours.enumerated()), id: \.offset) { index, colour in
+                    Button {
+                        session.recolourIndex = index
+                    } label: {
+                        Circle()
+                            .fill(colour.color)
+                            .frame(width: 24, height: 24)
+                            .overlay(Circle().stroke(Color.primary.opacity(index == session.recolourIndex ? 0.8 : 0.15), lineWidth: index == session.recolourIndex ? 2.5 : 1))
+                            .padding(4)
+                    }
+                    .accessibilityLabel("Recolour with colour \(index + 1)")
+                }
+                Text("Circle strokes to recolour them")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Circle strokes, then drag to move them")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
     }

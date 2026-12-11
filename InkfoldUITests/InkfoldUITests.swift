@@ -34,6 +34,16 @@ final class InkfoldUITests: XCTestCase {
         }
     }
 
+    /// Taps a menu item once its menu has finished appearing, since a tap during
+    /// the animation can land on whatever sits behind the menu.
+    private func choose(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let ready = expectation(for: NSPredicate(format: "exists == true AND hittable == true"), evaluatedWith: element)
+        if XCTWaiter().wait(for: [ready], timeout: 10) != .completed {
+            XCTFail("\(element) never became tappable. Screen:\n\(XCUIApplication().debugDescription)", file: file, line: line)
+        }
+        element.tap()
+    }
+
     private func openPages(_ app: XCUIApplication) {
         press(app.buttons["Pages"])
         if !app.staticTexts["Page 1"].waitForExistence(timeout: 10) {
@@ -67,7 +77,7 @@ final class InkfoldUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Page 3"].exists)
         pageMenu(2, in: app)
         let insertAfter = app.buttons.matching(NSPredicate(format: "label ENDSWITH 'page after'")).firstMatch
-        press(insertAfter)
+        choose(insertAfter)
         XCTAssertTrue(app.staticTexts["Page 3"].waitForExistence(timeout: 10))
     }
 
@@ -75,11 +85,7 @@ final class InkfoldUITests: XCTestCase {
         let app = openSample()
         openPages(app)
         pageMenu(1, in: app)
-        let split = app.buttons["Split into two pages"]
-        if !split.waitForExistence(timeout: 10) {
-            XCTFail("The page menu didn't offer to split. Screen:\n\(app.debugDescription)")
-        }
-        press(split)
+        choose(app.buttons["Split into two pages"])
         if !app.staticTexts["Page 3"].waitForExistence(timeout: 15) {
             XCTFail("The page didn't split. Screen:\n\(app.debugDescription)")
         }
@@ -99,5 +105,23 @@ final class InkfoldUITests: XCTestCase {
         }
         XCTAssertTrue(marked, "Drawing didn't mark the file edited. Screen:\n\(app.debugDescription)")
         XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 15), "The drawing didn't save")
+    }
+
+    func testLassoCanSwitchToRecolour() {
+        let app = openSample()
+        press(app.buttons["Lasso"])
+        press(app.buttons["Recolour"])
+        if !app.buttons["Recolour with colour 1"].waitForExistence(timeout: 10) {
+            XCTFail("The recolour colours didn't appear. Screen:\n\(app.debugDescription)")
+        }
+    }
+
+    func testPencilSettingsOpenFromTheMoreMenu() {
+        let app = openSample()
+        press(app.buttons["More"])
+        press(app.buttons["Pencil and touch"])
+        if !app.switches["Draw with finger"].waitForExistence(timeout: 10) {
+            XCTFail("The Pencil and touch settings didn't open. Screen:\n\(app.debugDescription)")
+        }
     }
 }

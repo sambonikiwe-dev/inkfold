@@ -67,6 +67,18 @@ final class DocumentSession: ObservableObject, Identifiable {
             Preferences.allowsFingerDrawing = allowsFingerDrawing
         }
     }
+    @Published var lassoRecolours = false {
+        didSet { applyToolToOverlays() }
+    }
+    @Published var recolourIndex = 0
+    @Published var notice: String?
+    @Published private(set) var recognitionStatus: String?
+    @Published var doubleTapAction: PencilAction {
+        didSet { Preferences.doubleTapAction = doubleTapAction }
+    }
+    @Published var squeezeAction: PencilAction {
+        didSet { Preferences.squeezeAction = squeezeAction }
+    }
 
     private let file: DocumentFile
     private let backup: BackupEntry?
@@ -74,7 +86,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     private var isWriting = false
     private var needsAnotherSave = false
     private var pendingCompletions: [() -> Void] = []
-    private var toolBeforePencilSwitch: MarkupTool?
+    private var pencilSwitch = PencilToolSwitch()
 
     init(file: DocumentFile, data: Data, recordID: UUID, startPage: Int) throws {
         engine = try PDFKitEngine(data: data)
@@ -86,6 +98,8 @@ final class DocumentSession: ObservableObject, Identifiable {
         currentPageIndex = min(max(startPage, 0), max(engine.pageCount - 1, 0))
         palette = Preferences.palette
         allowsFingerDrawing = Preferences.allowsFingerDrawing
+        doubleTapAction = Preferences.doubleTapAction
+        squeezeAction = Preferences.squeezeAction
         overlayProvider.session = self
     }
 
@@ -98,17 +112,25 @@ final class DocumentSession: ObservableObject, Identifiable {
         case .eraser:
             return PKEraserTool(.vector)
         case .lasso:
-            return PKLassoTool()
+            return lassoRecolours ? nil : PKLassoTool()
         case .textMarkup, .note:
             return nil
         }
     }
 
     func configure(_ overlay: PageCanvasView) {
+        let mode: OverlayMode
+        if !tool.drawsInk {
+            mode = .off
+        } else if tool == .lasso && lassoRecolours {
+            mode = .lasso
+        } else {
+            mode = .draw
+        }
         overlay.apply(
             tool: pencilKitTool(for: tool),
             drawingPolicy: allowsFingerDrawing ? .anyInput : .pencilOnly,
-            isEnabled: tool.drawsInk
+            mode: mode
         )
     }
 
@@ -120,28 +142,48 @@ final class DocumentSession: ObservableObject, Identifiable {
         }
     }
 
-    /// Apple Pencil double-tap or squeeze, following the user's system setting.
-    func handlePencilGesture() {
-        switch UIPencilInteraction.preferredTapAction {
-        case .ignore:
-            return
-        case .switchPrevious:
-            let previous = toolBeforePencilSwitch ?? .pen
-            toolBeforePencilSwitch = tool
-            tool = previous
-        default:
-            if tool == .eraser {
-                tool = toolBeforePencilSwitch ?? .pen
-                toolBeforePencilSwitch = nil
-            } else {
-                toolBeforePencilSwitch = tool
-                tool = .eraser
+    func handlePencilGesture(isSqueeze: Bool) {
+        let chosen = isSqueeze ? squeezeAction : doubleTapAction
+        tool = pencilSwitch.tool(after: resolved(chosen, isSqueeze: isSqueeze), current: tool)
+    }
+
+    private func resolved(_ action: PencilAction, isSqueeze: Bool) -> PencilAction {
+        guard action == .followSystem else { return action }
+        if isSqueeze, #available(iOS 17.5, *) {
+            switch UIPencilInteraction.preferredSqueezeAction {
+            case .switchEraser: return .eraser
+            case .switchPrevious: return .previousTool
+            default: return .nothing
             }
+        }
+        switch UIPencilInteraction.preferredTapAction {
+        case .ignore: return .nothing
+        case .switchPrevious: return .previousTool
+        case .switchEraser: return .eraser
+        default: return .nothing
         }
     }
 
     func inkDidChange(on page: PDFPage, drawing: PKDrawing) {
         ink.update(page, drawing: drawing)
+        markEdited()
+    }
+
+    /// Recolours the strokes inside a lasso loop drawn on `page`, in canvas space.
+    func recolourStrokes(on page: PDFPage, inside loop: [CGPoint]) {
+        let before = ink.lift(page)
+        let result = InkRecolour.recolour(before, inside: loop, colourIndex: recolourIndex)
+        guard result.changed > 0 else { return }
+        replaceDrawing(on: page, with: result.drawing, undoingTo: before)
+    }
+
+    private func replaceDrawing(on page: PDFPage, with drawing: PKDrawing, undoingTo previous: PKDrawing) {
+        _ = ink.lift(page)
+        ink.update(page, drawing: drawing)
+        overlayProvider.overlay(for: page)?.setDrawing(drawing)
+        undoManager.registerUndo(withTarget: self) { session in
+            session.replaceDrawing(on: page, with: previous, undoingTo: drawing)
+        }
         markEdited()
     }
 
@@ -237,6 +279,62 @@ final class DocumentSession: ObservableObject, Identifiable {
         }
         pdfView?.go(to: hit.selection)
         pdfView?.setCurrentSelection(hit.selection, animate: true)
+    }
+
+    /// Adds an invisible text layer to scanned pages so they can be searched and
+    /// selected. Pages that already have text are left alone.
+    func makeTextSearchable(allPages: Bool) {
+        guard recognitionStatus == nil else { return }
+        let targets: [Int]
+        if allPages {
+            targets = engine.pagesWithoutText()
+            guard !targets.isEmpty else {
+                notice = "Every page already has text you can search and select."
+                return
+            }
+        } else {
+            guard let page = engine.document.page(at: currentPageIndex) else { return }
+            guard !TextRecognizer.hasTextLayer(page) else {
+                notice = "Page \(currentPageIndex + 1) already has text you can search and select."
+                return
+            }
+            targets = [currentPageIndex]
+        }
+        let pages = targets.compactMap { engine.document.page(at: $0) }
+        recognizeText(on: pages, total: pages.count, updated: 0)
+    }
+
+    private func recognizeText(on pages: [PDFPage], total: Int, updated: Int) {
+        guard let page = pages.first else {
+            recognitionStatus = nil
+            switch updated {
+            case 0: notice = "Inkfold didn't find any printed text to add."
+            case 1: notice = "1 page now has text you can search and select."
+            default: notice = "\(updated) pages now have text you can search and select."
+            }
+            return
+        }
+        let rest = Array(pages.dropFirst())
+        recognitionStatus = "Reading text \(total - pages.count + 1) of \(total)…"
+        let media = page.bounds(for: .mediaBox)
+        guard let image = TextRecognizer.image(of: page) else {
+            recognizeText(on: rest, total: total, updated: updated)
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let lines = (try? TextRecognizer.recognize(image, mediaBox: media)) ?? []
+            DispatchQueue.main.async {
+                var changed = false
+                let index = self.engine.document.index(for: page)
+                if index != NSNotFound, !lines.isEmpty {
+                    self.editPages { engine in
+                        changed = engine.addTextLayer(lines, toPageAt: index)
+                        return changed
+                    }
+                }
+                self.recognizeText(on: rest, total: total, updated: updated + (changed ? 1 : 0))
+            }
+        }
     }
 
     func insertPage(style: PaperStyle, at index: Int, sizedLike reference: Int) {
@@ -382,6 +480,8 @@ final class DocumentSession: ObservableObject, Identifiable {
 enum Preferences {
     private static let paletteKey = "toolPalette"
     private static let fingerKey = "allowsFingerDrawing"
+    private static let doubleTapKey = "pencilDoubleTapAction"
+    private static let squeezeKey = "pencilSqueezeAction"
 
     static var palette: ToolPalette {
         get {
@@ -397,5 +497,15 @@ enum Preferences {
     static var allowsFingerDrawing: Bool {
         get { UserDefaults.standard.bool(forKey: fingerKey) }
         set { UserDefaults.standard.set(newValue, forKey: fingerKey) }
+    }
+
+    static var doubleTapAction: PencilAction {
+        get { UserDefaults.standard.string(forKey: doubleTapKey).flatMap(PencilAction.init(rawValue:)) ?? .followSystem }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: doubleTapKey) }
+    }
+
+    static var squeezeAction: PencilAction {
+        get { UserDefaults.standard.string(forKey: squeezeKey).flatMap(PencilAction.init(rawValue:)) ?? .followSystem }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: squeezeKey) }
     }
 }

@@ -11,6 +11,7 @@ struct ReaderView: View {
     @State private var showsSearch = false
     @State private var showsPages = false
     @State private var showsJump = false
+    @State private var showsPencilSettings = false
     @State private var showsExporter = false
     @State private var exportFile: PDFFile?
 
@@ -37,6 +38,12 @@ struct ReaderView: View {
         }
         .sheet(isPresented: $showsJump) {
             PageJumpSheet(session: session)
+        }
+        .sheet(isPresented: $showsPencilSettings) {
+            PencilSettingsSheet(session: session)
+        }
+        .alert(session.notice ?? "", isPresented: noticeShown) {
+            Button("OK", role: .cancel) {}
         }
         .sheet(item: $session.noteDraft) { draft in
             NoteEditorSheet(
@@ -67,6 +74,11 @@ struct ReaderView: View {
             Text(session.saveState.label)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+            if let status = session.recognitionStatus {
+                Text(status)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button {
@@ -113,6 +125,18 @@ struct ReaderView: View {
             Menu {
                 Toggle("Draw with finger", isOn: $session.allowsFingerDrawing)
                 Button {
+                    showsPencilSettings = true
+                } label: {
+                    Label("Pencil and touch", systemImage: "applepencil")
+                }
+                Menu {
+                    Button("This page") { session.makeTextSearchable(allPages: false) }
+                    Button("All scanned pages") { session.makeTextSearchable(allPages: true) }
+                } label: {
+                    Label("Make text searchable", systemImage: "text.viewfinder")
+                }
+                .disabled(session.recognitionStatus != nil)
+                Button {
                     exportCopy()
                 } label: {
                     Label("Export a copy", systemImage: "square.and.arrow.up")
@@ -122,6 +146,13 @@ struct ReaderView: View {
             }
             .accessibilityLabel("More")
         }
+    }
+
+    private var noticeShown: Binding<Bool> {
+        Binding(
+            get: { session.notice != nil },
+            set: { if !$0 { session.notice = nil } }
+        )
     }
 
     private func saveFailedBanner(_ message: String) -> some View {

@@ -107,6 +107,21 @@ final class PDFKitEngine: PDFEngine {
         return true
     }
 
+    func pagesWithoutText() -> [Int] {
+        (0..<pageCount).filter { index in
+            document.page(at: index).map { !TextRecognizer.hasTextLayer($0) } ?? false
+        }
+    }
+
+    func addTextLayer(_ lines: [RecognizedLine], toPageAt index: Int) -> Bool {
+        guard !lines.isEmpty, let page = document.page(at: index),
+              let rebuilt = TextLayerWriter.page(addingText: lines, to: page) else { return false }
+        sourceDocuments.append(rebuilt.source)
+        document.removePage(at: index)
+        document.insert(rebuilt.page, at: index)
+        return true
+    }
+
     func serialized() -> Data? {
         document.dataRepresentation()
     }
