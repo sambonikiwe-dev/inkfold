@@ -1,0 +1,185 @@
+import InkfoldCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct LibraryView: View {
+    @StateObject private var model = LibraryModel()
+    @State private var query = ""
+    @State private var showsImporter = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !model.backups.isEmpty {
+                    backupSection
+                }
+                if query.isEmpty {
+                    if let current = model.index.continueReading {
+                        Section("Continue where you left off") {
+                            row(current)
+                        }
+                    }
+                    if !model.index.pinned.isEmpty {
+                        Section("Pinned") {
+                            ForEach(model.index.pinned) { row($0) }
+                        }
+                    }
+                    if !model.index.recents.isEmpty {
+                        Section("Recent") {
+                            ForEach(model.index.recents) { row($0) }
+                        }
+                    }
+                } else {
+                    Section("Results") {
+                        ForEach(model.index.search(query)) { row($0) }
+                    }
+                }
+            }
+            .overlay {
+                if model.index.records.isEmpty && query.isEmpty {
+                    ContentUnavailableView {
+                        Label("No PDFs yet", systemImage: "doc.richtext")
+                    } description: {
+                        Text("Open a PDF from this iPad, iCloud Drive, OneDrive or Google Drive to start marking it up.")
+                    } actions: {
+                        Button("Open PDF") { showsImporter = true }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
+            }
+            .searchable(text: $query, prompt: "Search file names")
+            .navigationTitle("Inkfold")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        showsImporter = true
+                    } label: {
+                        Label("Open PDF", systemImage: "plus")
+                    }
+                }
+            }
+            .fileImporter(isPresented: $showsImporter, allowedContentTypes: [.pdf]) { result in
+                switch result {
+                case .success(let url):
+                    model.open(url: url)
+                case .failure(let error):
+                    model.errorMessage = error.localizedDescription
+                }
+            }
+        }
+        .overlay {
+            if model.isOpening {
+                ProgressView("Opening…")
+                    .padding(24)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+            }
+        }
+        .fullScreenCover(item: $model.openSession) { session in
+            ReaderView(session: session) {
+                model.close(session)
+            }
+        }
+        .alert(
+            "Something went wrong",
+            isPresented: Binding(
+                get: { model.errorMessage != nil },
+                set: { if !$0 { model.errorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.errorMessage ?? "")
+        }
+        .onOpenURL { url in
+            model.open(url: url)
+        }
+    }
+
+    private var backupSection: some View {
+        Section {
+            ForEach(model.backups) { backup in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(backup.displayName)
+                        Text("Original kept \(backup.createdAt.formatted(.relative(presentation: .named)))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    ShareLink(item: model.backupURL(backup)) {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .buttonStyle(.borderless)
+                    Button("Discard", role: .destructive) {
+                        model.discard(backup)
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+        } header: {
+            Text("Backups")
+        } footer: {
+            Text("Inkfold keeps the original of each PDF until your changes are saved back. These were left after the app closed unexpectedly or a save failed.")
+        }
+    }
+
+    private func row(_ record: DocumentRecord) -> some View {
+        Button {
+            model.open(record)
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "doc.richtext")
+                    .font(.title2)
+                    .foregroundStyle(Color.accentColor)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(record.displayName)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(details(for: record))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if record.isPinned {
+                    Image(systemName: "pin.fill")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .swipeActions(edge: .leading) {
+            Button {
+                model.togglePin(record)
+            } label: {
+                Label(record.isPinned ? "Unpin" : "Pin", systemImage: record.isPinned ? "pin.slash" : "pin")
+            }
+            .tint(.orange)
+        }
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) {
+                model.remove(record)
+            } label: {
+                Label("Remove from list", systemImage: "minus.circle")
+            }
+        }
+        .contextMenu {
+            Button {
+                model.togglePin(record)
+            } label: {
+                Label(record.isPinned ? "Unpin" : "Pin", systemImage: record.isPinned ? "pin.slash" : "pin")
+            }
+            Button(role: .destructive) {
+                model.remove(record)
+            } label: {
+                Label("Remove from list", systemImage: "minus.circle")
+            }
+        }
+    }
+
+    private func details(for record: DocumentRecord) -> String {
+        var parts = [record.source.label, record.lastOpened.formatted(.relative(presentation: .named))]
+        if let progress = record.progressText {
+            parts.append(progress)
+        }
+        return parts.joined(separator: " · ")
+    }
+}
