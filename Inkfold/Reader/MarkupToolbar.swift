@@ -133,6 +133,14 @@ struct MarkupToolbar: View {
                 .buttonStyle(.bordered)
                 .disabled(!session.hasTextSelection)
             }
+            Button {
+                session.tagSelection()
+            } label: {
+                Label("Highlight and tag", systemImage: "tag")
+                    .font(.subheadline)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!session.hasTextSelection)
             if !session.hasTextSelection {
                 Text("Select text on the page first")
                     .font(.footnote)

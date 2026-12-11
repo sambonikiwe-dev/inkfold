@@ -10,6 +10,7 @@ struct LibraryView: View {
     @StateObject private var model = LibraryModel()
     @State private var query = ""
     @State private var showsImporter = false
+    @State private var showsResearch = false
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
 
@@ -56,12 +57,24 @@ struct LibraryView: View {
             .searchable(text: $query, prompt: "Search file names")
             .navigationTitle("Inkfold")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showsResearch = true
+                    } label: {
+                        Label("Research", systemImage: "books.vertical")
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         showsImporter = true
                     } label: {
                         Label("Open PDF", systemImage: "plus")
                     }
+                }
+            }
+            .sheet(isPresented: $showsResearch) {
+                ResearchBoardView { excerpt in
+                    model.open(recordID: excerpt.documentID, page: excerpt.pageIndex)
                 }
             }
             .fileImporter(isPresented: $showsImporter, allowedContentTypes: [.pdf]) { result in

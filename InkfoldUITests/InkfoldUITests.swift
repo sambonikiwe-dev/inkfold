@@ -133,4 +133,12 @@ final class InkfoldUITests: XCTestCase {
             XCTFail("The notes and highlights list didn't open. Screen:\n\(app.debugDescription)")
         }
     }
+
+    func testResearchBoardOpensFromTheLibrary() {
+        let app = launch(withSample: false)
+        press(app.buttons["Research"])
+        if !app.staticTexts["No research project yet"].waitForExistence(timeout: 10) && !app.buttons["Codebook"].exists {
+            XCTFail("The research board didn't open. Screen:\n\(app.debugDescription)")
+        }
+    }
 }
