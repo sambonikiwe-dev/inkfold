@@ -2,19 +2,37 @@
 
 Inkfold is an iPad-first app for checking and annotating PDF notes with Apple Pencil. It opens PDFs in place from the Files app (this iPad, iCloud Drive, OneDrive, Google Drive), saves your markup back into the same file as standard PDF annotations, and adds writing space by inserting or splitting pages.
 
-> **Status: first draft, not yet built in Xcode.** The code was written on a machine without Xcode, so it has never been compiled or run. Expect a few compile errors to fix on the first build. The page maths in `Packages/InkfoldCore` has unit tests, but they haven't been run yet either.
+> **Status:** every change is built and tested on a GitHub Mac with an iPad simulator before it reaches `main` (see `.github/workflows/ci.yml`). Nothing has run on a real iPad yet, so Apple Pencil feel, palm rejection, double-tap and squeeze, and saving back to OneDrive and Google Drive still need a check on a device.
 
-## What's in phase 1
+## What it does
+
+**Phase 1, reading and markup**
 
 - **Library:** recent files, pinned files, "continue where you left off", search by file name, and an Open PDF button that uses the system Files picker. Each file shows where it came from and how far you've read.
 - **Reader:** continuous vertical scroll, a page thumbnails rail, pinch zoom, search in the text, and go to page.
-- **Markup:** pen, highlighter, eraser (whole strokes), lasso, highlight, underline and strikethrough on selected text, and typed sticky notes. Four quick colours and three thicknesses per tool, remembered between sessions. Undo and redo.
-- **Apple Pencil:** the Pencil writes and a finger scrolls (a "Draw with finger" switch is in the ⋯ menu). Double-tap or squeeze follows your system Pencil setting and switches to the eraser or the previous tool.
+- **Markup:** pen, highlighter, eraser (whole strokes), lasso to move or recolour strokes, highlight, underline and strikethrough on selected text, and typed sticky notes. Four quick colours and three thicknesses per tool, remembered between sessions. Undo and redo.
+- **Apple Pencil:** the Pencil writes and a finger scrolls. The Pencil and touch settings (in the ⋯ menu) turn on drawing with a finger and set what double-tap and squeeze do: follow the system setting, switch to the eraser, switch back to the previous tool, or nothing.
+- **Scanned PDFs:** Make text searchable reads the text on scanned pages on the iPad and adds an invisible text layer, so search and text selection work. Nothing leaves the device.
 - **Page tools (iPad):** insert a blank, lined, grid, dotted or Cornell page before or after, make writing space (split into two pages, extend the page down, or add a notes page after), duplicate, rotate, delete, and drag to reorder.
 - **Saving:** autosaves about 1.5 seconds after each change and when the app goes to the background, writing back to the original file through file coordination. A backup of the original is kept until the file closes after a good save. If a save fails, a banner offers "Try again" and "Export a copy", and the backup stays in the library.
 - **iPhone:** reading and light markup. Page tools are iPad only for now.
 
-Not in this draft yet: lasso recolour, palm rejection settings beyond the finger switch, OCR for scanned PDFs, and anything from phases 2 and 3 of the plan (direct OneDrive and Google Drive sign-in, annotation summaries, research tagging).
+**Phase 2, comfort**
+
+- **Notes and highlights:** a list of every highlight, note and handwriting stroke by page, with a tap to jump there and a Markdown summary to share.
+- **Flattened copy:** export a copy with the markup burned in, for people whose PDF reader hides annotations.
+- **Saved templates:** save any page as a template and insert it later.
+- **Side by side:** open two PDFs in two windows with Split View or Stage Manager.
+- **Changed elsewhere:** if the file changes in OneDrive, Google Drive or another app while it's open, Inkfold stops saving and asks whether to save over it, keep both, or decide later.
+
+**Phase 3, research**
+
+- **Projects and codebook:** research projects with constructs and subtopics.
+- **Tagging:** select text and choose Highlight and tag, or tag an existing highlight from Notes and highlights.
+- **Research board:** every tagged excerpt across all PDFs, grouped by construct, with a tap to open the PDF at that page.
+- **Export:** each construct's excerpts as a Word document or Markdown, with the source and page for each quote.
+
+Not built yet: direct sign-in to OneDrive and Google Drive (the Files app already reaches both), and iCloud sync of the library and research projects. Both need accounts that only the owner can set up; see below.
 
 ## Open and run it on your Mac
 
@@ -23,7 +41,7 @@ You need a Mac with **Xcode 16 or later** (the project uses Xcode 16's folder-sy
 1. Clone the repo and open `Inkfold.xcodeproj` in Xcode.
 2. Wait for Xcode to resolve the local `InkfoldCore` package (it shows under Package Dependencies in the navigator).
 3. Select the **Inkfold** target, open **Signing & Capabilities**, tick **Automatically manage signing**, and pick your Apple ID team. Change the bundle identifier from the placeholder `com.example.inkfold` to something of your own, such as `com.yourname.inkfold`.
-4. Pick an iPad simulator and press **Run** (⌘R) to check that it builds. Fix any compile errors Xcode shows; they should be small.
+4. Pick an iPad simulator and press **Run** (⌘R).
 5. To run on your iPad, connect it by cable, trust the Mac, turn on **Developer Mode** on the iPad (Settings > Privacy & Security), pick it as the run destination and press Run. The first time, approve the developer profile on the iPad under Settings > General > VPN & Device Management.
 6. To run the unit tests, choose the **InkfoldCore** scheme and press ⌘U, or run `swift test` inside `Packages/InkfoldCore` in Terminal.
 
@@ -48,6 +66,7 @@ Inkfold/
   Ink/          PencilKit canvases over each page, and stroke to PDF annotation conversion
   Reader/       reader screen, tool bar, search, go to page, sticky note editor
   Pages/        page tools and rendering of template and split pages
+  Research/     research projects, tagging, the research board and exports
   Support/      small bridges between the core package and UIKit
 Packages/InkfoldCore/             platform-free maths with unit tests
   PageSpaceMapper                 PDF space to screen space for every page rotation
@@ -59,3 +78,19 @@ Packages/InkfoldCore/             platform-free maths with unit tests
 - **Ink storage:** every stroke is saved as a standard PDF ink annotation, so other PDF apps show it. Each annotation also carries its original PencilKit stroke under a private key, so Inkfold can reopen it as an editable stroke. If another app drops that key, Inkfold rebuilds the stroke from the annotation's path.
 - **Split:** the planner works in the page's displayed orientation, so a rotated page still splits top and bottom. Each new page is drawn from the original page as vector content, with ruling in the writing space, and annotations move with the half they sit on.
 - **The PDF layer** sits behind the small `PDFEngine` protocol (`Document/PDFEngine.swift`), so a commercial SDK could replace PDFKit later without rewriting the screens.
+
+## Release to the App Store
+
+These steps need the app owner's Apple account, so they can't be done for you.
+
+1. **Join the Apple Developer Program** at developer.apple.com (99 USD a year). Note your Team ID from the Membership page.
+2. **Choose the bundle identifier,** such as `com.simplyautomate.inkfold`, and register it under Certificates, Identifiers & Profiles. Put it in the Inkfold target in Xcode in place of `com.example.inkfold`.
+3. **Create the app in App Store Connect** (My Apps, then +), with the same bundle identifier, the name Inkfold and the primary category Productivity.
+4. **Make an App Store Connect API key** (Users and Access, then Integrations, with the App Manager role) and download the `.p8` file.
+5. **Add five repository secrets** in GitHub (Settings, then Secrets and variables, then Actions): `APPLE_TEAM_ID`, `APP_BUNDLE_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, and `ASC_PRIVATE_KEY` (the whole text of the `.p8` file).
+6. **Upload a build:** in GitHub, open Actions, pick **TestFlight**, press **Run workflow**, and give a build number one higher than the last. The build appears in TestFlight in App Store Connect after Apple processes it.
+7. **Test on your iPad** through the TestFlight app, using the two checks above.
+8. **Fill in the store listing:** description, keywords, support URL, a privacy policy URL (the text is ready in `docs/privacy.md`; publish it somewhere public, such as GitHub Pages, and add a support email), iPad screenshots (13-inch) and, because the app also runs on iPhone, iPhone screenshots (6.9-inch). The privacy answer is "Data Not Collected": the app has no accounts, analytics or tracking, and its privacy manifest (`Inkfold/App/PrivacyInfo.xcprivacy`) says so.
+9. **Submit for review.** Review usually takes one to three days, so allow a week before the launch date.
+
+The app already declares that it uses no non-exempt encryption, so App Store Connect won't ask about export compliance for each build.
