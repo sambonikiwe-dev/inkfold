@@ -98,14 +98,14 @@ struct PagesSheet: View {
         } label: {
             Label("Insert \(style.title.lowercased()) page after", systemImage: "doc.badge.plus")
         }
-        Menu {
+        Section("Make writing space") {
             ForEach(SplitMode.allCases) { mode in
-                Button(mode.title) {
+                Button {
                     session.splitPage(at: index, mode: mode, style: style)
+                } label: {
+                    Label(mode.title, systemImage: "rectangle.split.1x2")
                 }
             }
-        } label: {
-            Label("Make writing space", systemImage: "rectangle.split.1x2")
         }
         Button {
             session.duplicatePage(at: index)

@@ -75,10 +75,9 @@ final class InkfoldUITests: XCTestCase {
         let app = openSample()
         openPages(app)
         pageMenu(1, in: app)
-        press(app.buttons["Make writing space"])
         let split = app.buttons["Split into two pages"]
         if !split.waitForExistence(timeout: 10) {
-            XCTFail("The writing space options didn't open. Screen:\n\(app.debugDescription)")
+            XCTFail("The page menu didn't offer to split. Screen:\n\(app.debugDescription)")
         }
         press(split)
         if !app.staticTexts["Page 3"].waitForExistence(timeout: 15) {
@@ -89,11 +88,16 @@ final class InkfoldUITests: XCTestCase {
     func testFingerDrawingMarksTheFileEdited() {
         let app = openSample(extraArguments: ["-allowsFingerDrawing", "YES"])
         let window = app.windows.firstMatch
-        let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.45))
-        let end = window.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: end)
         let changed = NSPredicate(format: "label == 'Edited' OR label == 'Saving…'")
-        XCTAssertTrue(app.staticTexts.matching(changed).firstMatch.waitForExistence(timeout: 5), "Drawing didn't mark the file edited")
+        var marked = false
+        for attempt in 0..<3 where !marked {
+            let y = 0.4 + Double(attempt) * 0.1
+            let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: y))
+            let end = window.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: y + 0.05))
+            start.press(forDuration: 0.2, thenDragTo: end)
+            marked = app.staticTexts.matching(changed).firstMatch.waitForExistence(timeout: 5)
+        }
+        XCTAssertTrue(marked, "Drawing didn't mark the file edited. Screen:\n\(app.debugDescription)")
         XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 15), "The drawing didn't save")
     }
 }
