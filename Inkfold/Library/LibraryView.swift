@@ -93,6 +93,17 @@ struct LibraryView: View {
         .onOpenURL { url in
             model.open(url: url)
         }
+        .task {
+            openSampleForScreenTests()
+        }
+    }
+
+    private func openSampleForScreenTests() {
+        #if DEBUG
+        if UITestFixture.isRequested, let url = UITestFixture.makeSample() {
+            model.open(url: url)
+        }
+        #endif
     }
 
     private var backupSection: some View {
