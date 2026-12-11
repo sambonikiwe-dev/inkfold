@@ -1,0 +1,161 @@
+import Foundation
+
+public enum FileSource: String, Codable, CaseIterable {
+    case iCloudDrive
+    case oneDrive
+    case googleDrive
+    case thisDevice
+    case files
+
+    public var label: String {
+        switch self {
+        case .iCloudDrive: return "iCloud Drive"
+        case .oneDrive: return "OneDrive"
+        case .googleDrive: return "Google Drive"
+        case .thisDevice: return "This device"
+        case .files: return "Files"
+        }
+    }
+
+    /// Best guess from a file path. File provider paths often hide the provider,
+    /// so anything unrecognised is labelled as plain Files.
+    public static func detect(path: String, appContainerPath: String? = nil) -> FileSource {
+        let lower = path.lowercased()
+        if lower.contains("/mobile documents/") || lower.contains("com~apple~clouddocs") {
+            return .iCloudDrive
+        }
+        if lower.contains("onedrive") || lower.contains("skydrive") {
+            return .oneDrive
+        }
+        if lower.contains("google drive") || lower.contains("com.google.drive") || lower.contains("googledrive") {
+            return .googleDrive
+        }
+        if let container = appContainerPath?.lowercased(), !container.isEmpty, lower.hasPrefix(container) {
+            return .thisDevice
+        }
+        return .files
+    }
+}
+
+public struct DocumentRecord: Codable, Identifiable, Equatable {
+    public var id: UUID
+    public var displayName: String
+    public var pathKey: String
+    public var bookmark: Data
+    public var source: FileSource
+    public var lastPageIndex: Int
+    public var pageCount: Int
+    public var lastOpened: Date
+    public var isPinned: Bool
+
+    public init(
+        id: UUID = UUID(),
+        displayName: String,
+        pathKey: String,
+        bookmark: Data,
+        source: FileSource,
+        lastPageIndex: Int = 0,
+        pageCount: Int = 0,
+        lastOpened: Date = Date(),
+        isPinned: Bool = false
+    ) {
+        self.id = id
+        self.displayName = displayName
+        self.pathKey = pathKey
+        self.bookmark = bookmark
+        self.source = source
+        self.lastPageIndex = lastPageIndex
+        self.pageCount = pageCount
+        self.lastOpened = lastOpened
+        self.isPinned = isPinned
+    }
+
+    public var progressText: String? {
+        guard pageCount > 0 else { return nil }
+        return "Page \(min(lastPageIndex + 1, pageCount)) of \(pageCount)"
+    }
+}
+
+/// The library's list of files, kept as plain values so ordering, search and
+/// pruning can be tested without the file system.
+public struct LibraryIndex: Codable, Equatable {
+    public private(set) var records: [DocumentRecord]
+    public var recentLimit: Int
+
+    public init(records: [DocumentRecord] = [], recentLimit: Int = 50) {
+        self.records = records
+        self.recentLimit = recentLimit
+    }
+
+    /// Adds a file or refreshes the existing record for the same path, keeping its
+    /// id, pin and reading position. Returns the stored record.
+    @discardableResult
+    public mutating func recordOpen(
+        displayName: String,
+        pathKey: String,
+        bookmark: Data,
+        source: FileSource,
+        at date: Date = Date()
+    ) -> DocumentRecord {
+        if let index = records.firstIndex(where: { $0.pathKey == pathKey }) {
+            records[index].displayName = displayName
+            records[index].bookmark = bookmark
+            records[index].source = source
+            records[index].lastOpened = date
+            let record = records[index]
+            prune()
+            return record
+        }
+        let record = DocumentRecord(displayName: displayName, pathKey: pathKey, bookmark: bookmark, source: source, lastOpened: date)
+        records.append(record)
+        prune()
+        return record
+    }
+
+    public mutating func update(_ id: UUID, _ change: (inout DocumentRecord) -> Void) {
+        guard let index = records.firstIndex(where: { $0.id == id }) else { return }
+        change(&records[index])
+    }
+
+    public mutating func remove(_ id: UUID) {
+        records.removeAll { $0.id == id }
+    }
+
+    public func record(_ id: UUID) -> DocumentRecord? {
+        records.first { $0.id == id }
+    }
+
+    public var recents: [DocumentRecord] {
+        records.sorted { $0.lastOpened > $1.lastOpened }
+    }
+
+    public var pinned: [DocumentRecord] {
+        records.filter(\.isPinned).sorted {
+            $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
+        }
+    }
+
+    public var continueReading: DocumentRecord? {
+        recents.first
+    }
+
+    /// Matches every word of the query against the file name, ignoring case and accents.
+    public func search(_ query: String) -> [DocumentRecord] {
+        let words = query
+            .split(whereSeparator: { $0.isWhitespace })
+            .map { String($0).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+        guard !words.isEmpty else { return recents }
+        return recents.filter { record in
+            let name = record.displayName.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            return words.allSatisfy { name.contains($0) }
+        }
+    }
+
+    /// Keeps every pinned file and the most recent unpinned ones up to the limit.
+    mutating func prune() {
+        let unpinned = records.filter { !$0.isPinned }.sorted { $0.lastOpened > $1.lastOpened }
+        guard unpinned.count > recentLimit else { return }
+        let drop = Set(unpinned.dropFirst(recentLimit).map(\.id))
+        records.removeAll { drop.contains($0.id) }
+    }
+}
