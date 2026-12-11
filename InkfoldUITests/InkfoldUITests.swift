@@ -52,7 +52,7 @@ final class InkfoldUITests: XCTestCase {
     }
 
     private func pageMenu(_ number: Int, in app: XCUIApplication) {
-        app.staticTexts["Page \(number)"].press(forDuration: 1.2)
+        press(app.buttons["Actions for page \(number)"])
     }
 
     func testLibraryOffersToOpenAPDF() {

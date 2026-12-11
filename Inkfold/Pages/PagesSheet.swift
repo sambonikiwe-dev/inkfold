@@ -74,28 +74,31 @@ struct PagesSheet: View {
         )
     }
 
+    private func goToPage(_ index: Int) {
+        session.go(toPage: index)
+        dismiss()
+    }
+
+    /// A tap gesture rather than a button, so a long press for the page menu
+    /// never also counts as a tap that closes the sheet.
     private func row(_ index: Int) -> some View {
         HStack(spacing: 14) {
-            Button {
-                session.go(toPage: index)
-                dismiss()
-            } label: {
-                HStack(spacing: 14) {
-                    Image(uiImage: session.engine.thumbnail(ofPageAt: index, size: CGSize(width: 120, height: 160)))
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 60, height: 80)
-                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.secondary.opacity(0.3)))
-                    Text("Page \(index + 1)")
-                        .foregroundStyle(.primary)
-                    if index == session.currentPageIndex {
-                        Text("Current")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+            HStack(spacing: 14) {
+                Image(uiImage: session.engine.thumbnail(ofPageAt: index, size: CGSize(width: 120, height: 160)))
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 60, height: 80)
+                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.secondary.opacity(0.3)))
+                Text("Page \(index + 1)")
+                    .foregroundStyle(.primary)
+                if index == session.currentPageIndex {
+                    Text("Current")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
-            .buttonStyle(.plain)
+            .contentShape(Rectangle())
+            .onTapGesture { goToPage(index) }
             Spacer()
             Menu {
                 pageMenu(index)
