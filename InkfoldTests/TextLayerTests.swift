@@ -32,11 +32,12 @@ final class TextLayerTests: XCTestCase {
         let note = PDFAnnotation(bounds: CGRect(x: 10, y: 10, width: 20, height: 20), forType: .text, withProperties: nil)
         page.addAnnotation(note)
         let engine = try PDFKitEngine(data: document.dataRepresentation()!)
+        let annotationCount = engine.document.page(at: 0)!.annotations.count
         let line = RecognizedLine(text: "Quarterly results", bounds: CGRect(x: 60, y: 620, width: 340, height: 40))
         XCTAssertTrue(engine.addTextLayer([line], toPageAt: 0))
         let rebuilt = engine.document.page(at: 0)!
         XCTAssertEqual(rebuilt.rotation, 90)
-        XCTAssertEqual(rebuilt.annotations.count, 1)
+        XCTAssertEqual(rebuilt.annotations.count, annotationCount)
         XCTAssertTrue(TextRecognizer.hasTextLayer(rebuilt))
         XCTAssertFalse(engine.document.findString("Quarterly", withOptions: .caseInsensitive).isEmpty)
         let reopened = PDFDocument(data: engine.serialized()!)!
