@@ -28,6 +28,26 @@
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
       shouldUseLaunchSchemeArgsEnv = "YES">
       <Testables>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "A1F000000000000000000035"
+               BuildableName = "InkfoldTests.xctest"
+               BlueprintName = "InkfoldTests"
+               ReferencedContainer = "container:Inkfold.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "A1F000000000000000000045"
+               BuildableName = "InkfoldUITests.xctest"
+               BlueprintName = "InkfoldUITests"
+               ReferencedContainer = "container:Inkfold.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction
