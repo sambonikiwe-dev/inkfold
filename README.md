@@ -90,7 +90,7 @@ These steps need the app owner's Apple account, so they can't be done for you.
 5. **Add five repository secrets** in GitHub (Settings, then Secrets and variables, then Actions): `APPLE_TEAM_ID`, `APP_BUNDLE_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, and `ASC_PRIVATE_KEY` (the whole text of the `.p8` file).
 6. **Upload a build:** in GitHub, open Actions, pick **TestFlight**, press **Run workflow**, and give a build number one higher than the last. The build appears in TestFlight in App Store Connect after Apple processes it.
 7. **Test on your iPad** through the TestFlight app, using the two checks above.
-8. **Fill in the store listing:** description, keywords, support URL, privacy policy URL, iPad screenshots (13-inch) and, because the app also runs on iPhone, iPhone screenshots (6.9-inch). The privacy answer is "Data Not Collected": the app has no accounts, analytics or tracking, and its privacy manifest (`Inkfold/App/PrivacyInfo.xcprivacy`) says so.
+8. **Fill in the store listing:** description, keywords, support URL, a privacy policy URL (the text is ready in `docs/privacy.md`; publish it somewhere public, such as GitHub Pages, and add a support email), iPad screenshots (13-inch) and, because the app also runs on iPhone, iPhone screenshots (6.9-inch). The privacy answer is "Data Not Collected": the app has no accounts, analytics or tracking, and its privacy manifest (`Inkfold/App/PrivacyInfo.xcprivacy`) says so.
 9. **Submit for review.** Review usually takes one to three days, so allow a week before the launch date.
 
 The app already declares that it uses no non-exempt encryption, so App Store Connect won't ask about export compliance for each build.
