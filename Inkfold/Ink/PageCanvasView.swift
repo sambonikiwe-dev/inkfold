@@ -2,6 +2,12 @@ import PDFKit
 import PencilKit
 import UIKit
 
+enum OverlayMode {
+    case off
+    case draw
+    case lasso
+}
+
 /// The PencilKit canvas laid over one PDF page. The canvas works in the page's
 /// display space and is scaled to whatever size PDFKit gives the overlay, so
 /// strokes stay pinned to the page while zooming and scrolling.
@@ -9,9 +15,13 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
     let canvas = PKCanvasView()
     let page: PDFPage
     var onDrawingChange: ((PDFPage, PKDrawing) -> Void)?
+    var onLassoFinished: ((PDFPage, [CGPoint]) -> Void)?
 
     private let displaySize: CGSize
     private var isApplyingDrawing = false
+    private let lassoGesture = UIPanGestureRecognizer()
+    private let lassoLayer = CAShapeLayer()
+    private var lassoPoints: [CGPoint] = []
 
     init(page: PDFPage, drawing: PKDrawing) {
         self.page = page
@@ -28,6 +38,14 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
         canvas.delegate = self
         addSubview(canvas)
         setDrawing(drawing)
+        lassoLayer.fillColor = UIColor.systemBlue.withAlphaComponent(0.08).cgColor
+        lassoLayer.strokeColor = UIColor.systemBlue.cgColor
+        lassoLayer.lineDashPattern = [6, 4]
+        canvas.layer.addSublayer(lassoLayer)
+        lassoGesture.addTarget(self, action: #selector(handleLasso(_:)))
+        lassoGesture.maximumNumberOfTouches = 1
+        lassoGesture.isEnabled = false
+        addGestureRecognizer(lassoGesture)
     }
 
     @available(*, unavailable)
@@ -51,13 +69,50 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
         isApplyingDrawing = false
     }
 
-    func apply(tool: PKTool?, drawingPolicy: PKCanvasViewDrawingPolicy, isEnabled: Bool) {
+    func apply(tool: PKTool?, drawingPolicy: PKCanvasViewDrawingPolicy, mode: OverlayMode) {
         if let tool {
             canvas.tool = tool
         }
         canvas.drawingPolicy = drawingPolicy
-        canvas.isUserInteractionEnabled = isEnabled
-        isUserInteractionEnabled = isEnabled
+        canvas.isUserInteractionEnabled = mode == .draw
+        lassoGesture.isEnabled = mode == .lasso
+        lassoGesture.allowedTouchTypes = drawingPolicy == .anyInput
+            ? [UITouch.TouchType.direct, .pencil].map { NSNumber(value: $0.rawValue) }
+            : [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+        isUserInteractionEnabled = mode != .off
+        if mode != .lasso {
+            clearLasso()
+        }
+    }
+
+    @objc private func handleLasso(_ gesture: UIPanGestureRecognizer) {
+        let point = gesture.location(in: canvas)
+        switch gesture.state {
+        case .began:
+            lassoPoints = [point]
+        case .changed:
+            lassoPoints.append(point)
+        case .ended:
+            lassoPoints.append(point)
+            let loop = lassoPoints
+            clearLasso()
+            onLassoFinished?(page, loop)
+            return
+        default:
+            clearLasso()
+            return
+        }
+        let path = UIBezierPath()
+        path.move(to: lassoPoints[0])
+        lassoPoints.dropFirst().forEach(path.addLine(to:))
+        path.close()
+        lassoLayer.lineWidth = 1.5 / max(canvas.transform.a, 0.01)
+        lassoLayer.path = path.cgPath
+    }
+
+    private func clearLasso() {
+        lassoPoints.removeAll()
+        lassoLayer.path = nil
     }
 
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {

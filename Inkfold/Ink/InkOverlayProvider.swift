@@ -18,6 +18,9 @@ final class InkOverlayProvider: NSObject, PDFPageOverlayViewProvider {
         overlay.onDrawingChange = { [weak session] page, drawing in
             session?.inkDidChange(on: page, drawing: drawing)
         }
+        overlay.onLassoFinished = { [weak session] page, loop in
+            session?.recolourStrokes(on: page, inside: loop)
+        }
         session.configure(overlay)
         views[key] = overlay
         return overlay
@@ -29,6 +32,10 @@ final class InkOverlayProvider: NSObject, PDFPageOverlayViewProvider {
         }
         session?.ink.settle(page)
         views.removeValue(forKey: ObjectIdentifier(page))
+    }
+
+    func overlay(for page: PDFPage) -> PageCanvasView? {
+        views[ObjectIdentifier(page)]
     }
 
     func reset() {

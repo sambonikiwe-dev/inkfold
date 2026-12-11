@@ -1,3 +1,4 @@
+import InkfoldCore
 import SwiftUI
 
 struct SearchSheet: View {
@@ -11,7 +12,7 @@ struct SearchSheet: View {
         NavigationStack {
             List {
                 if hasSearched && hits.isEmpty {
-                    Text("No matches. Scanned pages without a text layer can't be searched yet.")
+                    Text("No matches. To search a scanned page, choose Make text searchable in the More menu first.")
                         .foregroundStyle(.secondary)
                 }
                 ForEach(hits) { hit in
@@ -119,6 +120,43 @@ struct NoteEditorSheet: View {
                         }
                     }
                 }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+struct PencilSettingsSheet: View {
+    @ObservedObject var session: DocumentSession
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle("Draw with finger", isOn: $session.allowsFingerDrawing)
+                } footer: {
+                    Text("When this is off, only Apple Pencil draws. Your palm and fingers can rest on the page and scroll without leaving marks.")
+                }
+                Section("Apple Pencil") {
+                    Picker("Double-tap", selection: $session.doubleTapAction) {
+                        ForEach(PencilAction.allCases) { action in
+                            Text(action.title).tag(action)
+                        }
+                    }
+                    Picker("Squeeze", selection: $session.squeezeAction) {
+                        ForEach(PencilAction.allCases) { action in
+                            Text(action.title).tag(action)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Pencil and touch")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
         }
         .presentationDetents([.medium, .large])
     }

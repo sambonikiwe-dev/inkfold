@@ -96,4 +96,22 @@ final class InkfoldUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(changed).firstMatch.waitForExistence(timeout: 5), "Drawing didn't mark the file edited")
         XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 15), "The drawing didn't save")
     }
+
+    func testLassoCanSwitchToRecolour() {
+        let app = openSample()
+        press(app.buttons["Lasso"])
+        press(app.buttons["Recolour"])
+        if !app.buttons["Recolour with colour 1"].waitForExistence(timeout: 10) {
+            XCTFail("The recolour colours didn't appear. Screen:\n\(app.debugDescription)")
+        }
+    }
+
+    func testPencilSettingsOpenFromTheMoreMenu() {
+        let app = openSample()
+        press(app.buttons["More"])
+        press(app.buttons["Pencil and touch"])
+        if !app.switches["Draw with finger"].waitForExistence(timeout: 10) {
+            XCTFail("The Pencil and touch settings didn't open. Screen:\n\(app.debugDescription)")
+        }
+    }
 }
