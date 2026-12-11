@@ -1,0 +1,82 @@
+import InkfoldCore
+import PDFKit
+import UIKit
+
+/// Renders new pages: paper templates, and the halves or extended page a split produces.
+enum PageFactory {
+    private static let ruleColour = UIColor(red: 0.64, green: 0.73, blue: 0.87, alpha: 1)
+    private static let strongColour = UIColor(red: 0.55, green: 0.57, blue: 0.62, alpha: 1)
+    private static let dotColour = UIColor(red: 0.6, green: 0.62, blue: 0.68, alpha: 1)
+
+    static func templatePage(style: PaperStyle, displaySize: CGSize, keepingSourceIn sources: inout [PDFDocument]) -> PDFPage? {
+        let bounds = CGRect(origin: .zero, size: displaySize)
+        let area = style == .cornell
+            ? bounds.insetBy(dx: 24, dy: 24)
+            : bounds.inset(by: UIEdgeInsets(top: 48, left: 0, bottom: 24, right: 0))
+        let data = UIGraphicsPDFRenderer(bounds: bounds).pdfData { context in
+            context.beginPage()
+            draw(PaperTemplate.marks(for: style, in: area), in: context.cgContext, transform: .identity)
+        }
+        guard let document = PDFDocument(data: data), let page = document.page(at: 0) else { return nil }
+        sources.append(document)
+        return page
+    }
+
+    /// Draws each output page in PDF space: the source half moved into place and
+    /// clipped, then ruling in the writing area. Annotations move with their half.
+    static func pages(
+        splitting page: PDFPage,
+        into outputs: [SplitOutput],
+        style: PaperStyle,
+        keepingSourceIn sources: inout [PDFDocument]
+    ) -> [PDFPage] {
+        guard let source = page.pageRef else { return [] }
+        let annotations = page.annotations.filter { $0.type != "Popup" && $0.type != "Widget" }
+        var result: [PDFPage] = []
+        for (index, output) in outputs.enumerated() {
+            let size = output.pageBox.size
+            let data = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: size)).pdfData { context in
+                context.beginPage()
+                let cg = context.cgContext
+                cg.saveGState()
+                cg.translateBy(x: 0, y: size.height)
+                cg.scaleBy(x: 1, y: -1)
+                cg.saveGState()
+                cg.clip(to: output.sourceRegion.offsetBy(dx: output.translation.x, dy: output.translation.y))
+                cg.translateBy(x: output.translation.x, y: output.translation.y)
+                cg.drawPDFPage(source)
+                cg.restoreGState()
+                draw(PaperTemplate.marks(for: style, in: output.writingArea), in: cg, transform: output.mapper.displayToPDF.affine)
+                cg.restoreGState()
+            }
+            guard let document = PDFDocument(data: data), let newPage = document.page(at: 0) else { return [] }
+            sources.append(document)
+            newPage.rotation = output.rotation
+            for annotation in annotations where SplitPlanner.outputIndex(for: annotation.bounds, in: outputs) == index {
+                guard let copy = annotation.copy() as? PDFAnnotation else { continue }
+                copy.bounds = annotation.bounds.offsetBy(dx: output.translation.x, dy: output.translation.y)
+                newPage.addAnnotation(copy)
+            }
+            result.append(newPage)
+        }
+        return result
+    }
+
+    static func draw(_ marks: PaperMarks, in context: CGContext, transform: CGAffineTransform) {
+        context.saveGState()
+        context.setLineCap(.round)
+        for segment in marks.segments {
+            context.setStrokeColor((segment.isStrong ? strongColour : ruleColour).cgColor)
+            context.setLineWidth(segment.isStrong ? 1 : 0.6)
+            context.move(to: segment.start.applying(transform))
+            context.addLine(to: segment.end.applying(transform))
+            context.strokePath()
+        }
+        context.setFillColor(dotColour.cgColor)
+        for dot in marks.dots {
+            let centre = dot.applying(transform)
+            context.fillEllipse(in: CGRect(x: centre.x - 0.9, y: centre.y - 0.9, width: 1.8, height: 1.8))
+        }
+        context.restoreGState()
+    }
+}
