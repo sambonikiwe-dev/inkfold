@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 public enum SplitMode: String, CaseIterable, Identifiable, Codable {
     case twoPages

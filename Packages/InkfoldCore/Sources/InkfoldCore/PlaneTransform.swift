@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 /// A 2D affine transform in the CoreGraphics row-vector convention, kept free of
 /// CoreGraphics so the page math builds and tests on any platform.

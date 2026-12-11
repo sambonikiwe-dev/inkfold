@@ -26,6 +26,7 @@ jobs:
         run: swift test
 
       - name: Build app for iPad simulator
+        if: ${{ !cancelled() }}
         run: |
           xcodebuild build \
             -project Inkfold.xcodeproj \

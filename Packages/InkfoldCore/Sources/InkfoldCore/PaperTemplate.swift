@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 public enum PaperStyle: String, CaseIterable, Identifiable, Codable {
     case blank

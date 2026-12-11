@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 /// Maps between PDF user space (origin bottom-left, y up, unrotated) and display
 /// space (origin top-left, y down, after the page's clockwise /Rotate), one point

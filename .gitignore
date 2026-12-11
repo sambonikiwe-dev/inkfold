@@ -6,3 +6,4 @@ DerivedData/
 .swiftpm/
 Packages/InkfoldCore/.build/
 Packages/InkfoldCore/.swiftpm/
+build/
