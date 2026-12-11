@@ -129,7 +129,7 @@ final class PDFKitEngine: PDFEngine {
     /// A copy with every annotation drawn into the page content, for sharing
     /// with apps that show annotations badly or let others edit them.
     func flattenedData() -> Data? {
-        document.dataRepresentation(options: [.burnInAnnotationsOption: true])
+        document.dataRepresentation(options: [PDFDocumentWriteOption.burnInAnnotationsOption: true])
     }
 
     func insertTemplate(_ template: PDFDocument, at index: Int) -> Bool {
