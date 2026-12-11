@@ -5,6 +5,8 @@ struct PagesSheet: View {
     @ObservedObject var session: DocumentSession
     @Environment(\.dismiss) private var dismiss
     @AppStorage("newPageStyle") private var styleRaw = PaperStyle.lined.rawValue
+    @State private var templateSourceIndex: Int?
+    @State private var templateName = ""
 
     private var style: PaperStyle { PaperStyle(rawValue: styleRaw) ?? .lined }
 
@@ -28,6 +30,20 @@ struct PagesSheet: View {
                 }
             }
             .id(session.structureVersion)
+            .alert("Save page as a template", isPresented: savingTemplate) {
+                TextField("Template name", text: $templateName)
+                Button("Save") {
+                    if let index = templateSourceIndex {
+                        session.saveTemplate(fromPageAt: index, name: templateName)
+                    }
+                    templateSourceIndex = nil
+                }
+                Button("Cancel", role: .cancel) {
+                    templateSourceIndex = nil
+                }
+            } message: {
+                Text("Saved templates appear when you insert a page, in any PDF.")
+            }
             .navigationTitle("Pages")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -39,30 +55,50 @@ struct PagesSheet: View {
                 }
             }
         }
+        .alert(session.notice ?? "", isPresented: noticeShown) {
+            Button("OK", role: .cancel) {}
+        }
     }
 
+    private var savingTemplate: Binding<Bool> {
+        Binding(
+            get: { templateSourceIndex != nil },
+            set: { if !$0 { templateSourceIndex = nil } }
+        )
+    }
+
+    private var noticeShown: Binding<Bool> {
+        Binding(
+            get: { session.notice != nil },
+            set: { if !$0 { session.notice = nil } }
+        )
+    }
+
+    private func goToPage(_ index: Int) {
+        session.go(toPage: index)
+        dismiss()
+    }
+
+    /// A tap gesture rather than a button, so a long press for the page menu
+    /// never also counts as a tap that closes the sheet.
     private func row(_ index: Int) -> some View {
         HStack(spacing: 14) {
-            Button {
-                session.go(toPage: index)
-                dismiss()
-            } label: {
-                HStack(spacing: 14) {
-                    Image(uiImage: session.engine.thumbnail(ofPageAt: index, size: CGSize(width: 120, height: 160)))
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 60, height: 80)
-                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.secondary.opacity(0.3)))
-                    Text("Page \(index + 1)")
-                        .foregroundStyle(.primary)
-                    if index == session.currentPageIndex {
-                        Text("Current")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+            HStack(spacing: 14) {
+                Image(uiImage: session.engine.thumbnail(ofPageAt: index, size: CGSize(width: 120, height: 160)))
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 60, height: 80)
+                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.secondary.opacity(0.3)))
+                Text("Page \(index + 1)")
+                    .foregroundStyle(.primary)
+                if index == session.currentPageIndex {
+                    Text("Current")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
-            .buttonStyle(.plain)
+            .contentShape(Rectangle())
+            .onTapGesture { goToPage(index) }
             Spacer()
             Menu {
                 pageMenu(index)
@@ -98,6 +134,17 @@ struct PagesSheet: View {
         } label: {
             Label("Insert \(style.title.lowercased()) page after", systemImage: "doc.badge.plus")
         }
+        if !session.templates.isEmpty {
+            Menu {
+                ForEach(session.templates) { template in
+                    Button(template.name) {
+                        session.insertTemplate(template, at: index + 1)
+                    }
+                }
+            } label: {
+                Label("Insert saved template after", systemImage: "doc.on.doc")
+            }
+        }
         Section("Make writing space") {
             ForEach(SplitMode.allCases) { mode in
                 Button {
@@ -111,6 +158,23 @@ struct PagesSheet: View {
             session.duplicatePage(at: index)
         } label: {
             Label("Duplicate", systemImage: "plus.square.on.square")
+        }
+        Button {
+            templateName = "Page \(index + 1) template"
+            templateSourceIndex = index
+        } label: {
+            Label("Save as template", systemImage: "square.and.arrow.down")
+        }
+        if !session.templates.isEmpty {
+            Menu {
+                ForEach(session.templates) { template in
+                    Button(template.name, role: .destructive) {
+                        session.removeTemplate(template)
+                    }
+                }
+            } label: {
+                Label("Remove a saved template", systemImage: "trash.slash")
+            }
         }
         Button {
             session.rotatePage(at: index, clockwise: false)

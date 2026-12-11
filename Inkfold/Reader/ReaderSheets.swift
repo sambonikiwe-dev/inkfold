@@ -161,3 +161,73 @@ struct PencilSettingsSheet: View {
         .presentationDetents([.medium, .large])
     }
 }
+
+struct NotesSheet: View {
+    @ObservedObject var session: DocumentSession
+    @Environment(\.dismiss) private var dismiss
+    @State private var items: [SummaryItem] = []
+    @State private var summaryURL: URL?
+
+    private var pages: [Int] {
+        Array(Set(items.map(\.pageIndex))).sorted()
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(pages, id: \.self) { pageIndex in
+                    Section("Page \(pageIndex + 1)") {
+                        ForEach(items.filter { $0.pageIndex == pageIndex && $0.kind != .ink }) { item in
+                            Button {
+                                session.go(toPage: pageIndex)
+                                dismiss()
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(item.kind.title)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    Text(item.text.isEmpty ? "No text" : item.text)
+                                        .lineLimit(4)
+                                        .foregroundStyle(.primary)
+                                }
+                            }
+                        }
+                        let strokes = items.filter { $0.pageIndex == pageIndex && $0.kind == .ink }.count
+                        if strokes > 0 {
+                            Button {
+                                session.go(toPage: pageIndex)
+                                dismiss()
+                            } label: {
+                                Label("Handwriting, \(strokes) \(strokes == 1 ? "stroke" : "strokes")", systemImage: "pencil.tip")
+                                    .foregroundStyle(.primary)
+                            }
+                        }
+                    }
+                }
+            }
+            .overlay {
+                if items.isEmpty {
+                    ContentUnavailableView("No notes or highlights yet", systemImage: "highlighter")
+                }
+            }
+            .navigationTitle("Notes and highlights")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    if let summaryURL {
+                        ShareLink(item: summaryURL) {
+                            Label("Export summary", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                }
+            }
+        }
+        .onAppear {
+            items = session.notesAndHighlights()
+            summaryURL = session.summaryFile()
+        }
+    }
+}

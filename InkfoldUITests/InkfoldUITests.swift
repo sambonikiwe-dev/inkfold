@@ -52,7 +52,7 @@ final class InkfoldUITests: XCTestCase {
     }
 
     private func pageMenu(_ number: Int, in app: XCUIApplication) {
-        app.staticTexts["Page \(number)"].press(forDuration: 1.2)
+        press(app.buttons["Actions for page \(number)"])
     }
 
     func testLibraryOffersToOpenAPDF() {
@@ -122,6 +122,15 @@ final class InkfoldUITests: XCTestCase {
         press(app.buttons["Pencil and touch"])
         if !app.switches["Draw with finger"].waitForExistence(timeout: 10) {
             XCTFail("The Pencil and touch settings didn't open. Screen:\n\(app.debugDescription)")
+        }
+    }
+
+    func testNotesAndHighlightsListOpens() {
+        let app = openSample()
+        press(app.buttons["More"])
+        press(app.buttons["Notes and highlights"])
+        if !app.staticTexts["No notes or highlights yet"].waitForExistence(timeout: 10) {
+            XCTFail("The notes and highlights list didn't open. Screen:\n\(app.debugDescription)")
         }
     }
 }

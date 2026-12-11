@@ -3,9 +3,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct LibraryView: View {
+    static let documentWindowID = "document"
+
+    var openingRecordID: UUID?
+
     @StateObject private var model = LibraryModel()
     @State private var query = ""
     @State private var showsImporter = false
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
 
     var body: some View {
         NavigationStack {
@@ -94,6 +100,9 @@ struct LibraryView: View {
             model.open(url: url)
         }
         .task {
+            if let openingRecordID {
+                model.open(recordID: openingRecordID)
+            }
             openSampleForScreenTests()
         }
     }
@@ -173,6 +182,13 @@ struct LibraryView: View {
             }
         }
         .contextMenu {
+            if supportsMultipleWindows {
+                Button {
+                    openWindow(id: Self.documentWindowID, value: record.id)
+                } label: {
+                    Label("Open in new window", systemImage: "macwindow.badge.plus")
+                }
+            }
             Button {
                 model.togglePin(record)
             } label: {

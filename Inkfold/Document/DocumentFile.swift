@@ -68,6 +68,12 @@ final class DocumentFile: @unchecked Sendable {
         }
     }
 
+    func modificationDate() -> Date? {
+        var fresh = url
+        fresh.removeAllCachedResourceValues()
+        return try? fresh.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+    }
+
     func makeBookmark() -> Data? {
         try? url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
     }
