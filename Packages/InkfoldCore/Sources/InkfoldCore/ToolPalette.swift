@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 public enum MarkupTool: String, CaseIterable, Identifiable, Codable {
     case pen

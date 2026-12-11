@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 public enum FileSource: String, Codable, CaseIterable {
     case iCloudDrive

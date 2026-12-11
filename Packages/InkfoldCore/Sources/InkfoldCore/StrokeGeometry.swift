@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 public enum StrokeGeometry {
     /// Annotation bounds for a stroke: the points' bounding box grown by half the
