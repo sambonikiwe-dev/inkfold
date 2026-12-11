@@ -12,6 +12,10 @@ struct ReaderView: View {
     @State private var showsPages = false
     @State private var showsJump = false
     @State private var showsPencilSettings = false
+    @State private var showsNotes = false
+    @State private var exportName = ""
+    @State private var keepsBothAfterExport = false
+    @State private var conflictDismissed = false
     @State private var showsExporter = false
     @State private var exportFile: PDFFile?
 
@@ -39,6 +43,9 @@ struct ReaderView: View {
         .sheet(isPresented: $showsJump) {
             PageJumpSheet(session: session)
         }
+        .sheet(isPresented: $showsNotes) {
+            NotesSheet(session: session)
+        }
         .sheet(isPresented: $showsPencilSettings) {
             PencilSettingsSheet(session: session)
         }
@@ -56,9 +63,28 @@ struct ReaderView: View {
             isPresented: $showsExporter,
             document: exportFile,
             contentType: .pdf,
-            defaultFilename: session.displayName
-        ) { _ in
+            defaultFilename: exportName
+        ) { result in
             exportFile = nil
+            if keepsBothAfterExport {
+                keepsBothAfterExport = false
+                if case .success = result {
+                    session.leaveOriginalAlone()
+                    onClose()
+                }
+            }
+        }
+        .alert("This PDF changed somewhere else", isPresented: conflictShown) {
+            Button("Save mine over it") { session.saveMineOverConflict() }
+            Button("Keep both") { keepBoth() }
+            Button("Decide later", role: .cancel) {}
+        } message: {
+            Text("Another app or device saved a different version while you were editing. Saving yours replaces that version. Keeping both saves yours as a separate PDF and closes this one, leaving the other version as it is.")
+        }
+        .onChange(of: session.saveState) { _, state in
+            if state == .conflict {
+                conflictDismissed = false
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
@@ -107,14 +133,14 @@ struct ReaderView: View {
                 Image(systemName: "magnifyingglass")
             }
             .accessibilityLabel("Search")
-            Button {
-                showsJump = true
-            } label: {
-                Text("\(session.currentPageIndex + 1) / \(session.pageCount)")
-                    .monospacedDigit()
-            }
-            .accessibilityLabel("Go to page")
             if isRegular {
+                Button {
+                    showsJump = true
+                } label: {
+                    Text("\(session.currentPageIndex + 1) / \(session.pageCount)")
+                        .monospacedDigit()
+                }
+                .accessibilityLabel("Go to page")
                 Button {
                     showsPages = true
                 } label: {
@@ -123,6 +149,23 @@ struct ReaderView: View {
                 .accessibilityLabel("Pages")
             }
             Menu {
+                if !isRegular {
+                    Button {
+                        showsJump = true
+                    } label: {
+                        Label("Go to page (\(session.currentPageIndex + 1) of \(session.pageCount))", systemImage: "number")
+                    }
+                    Button {
+                        showsPages = true
+                    } label: {
+                        Label("Pages", systemImage: "square.grid.2x2")
+                    }
+                }
+                Button {
+                    showsNotes = true
+                } label: {
+                    Label("Notes and highlights", systemImage: "list.bullet.rectangle")
+                }
                 Toggle("Draw with finger", isOn: $session.allowsFingerDrawing)
                 Button {
                     showsPencilSettings = true
@@ -141,11 +184,31 @@ struct ReaderView: View {
                 } label: {
                     Label("Export a copy", systemImage: "square.and.arrow.up")
                 }
+                Button {
+                    exportFlattenedCopy()
+                } label: {
+                    Label("Export a flattened copy", systemImage: "square.and.arrow.up.on.square")
+                }
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
             .accessibilityLabel("More")
         }
+    }
+
+    private var conflictShown: Binding<Bool> {
+        Binding(
+            get: { session.saveState == .conflict && !conflictDismissed && !showsExporter },
+            set: { if !$0 { conflictDismissed = true } }
+        )
+    }
+
+    private func keepBoth() {
+        guard let data = session.exportData() else { return }
+        exportName = ((session.displayName as NSString).deletingPathExtension) + " (my edits).pdf"
+        exportFile = PDFFile(data: data)
+        keepsBothAfterExport = true
+        showsExporter = true
     }
 
     private var noticeShown: Binding<Bool> {
@@ -171,6 +234,14 @@ struct ReaderView: View {
 
     private func exportCopy() {
         guard let data = session.exportData() else { return }
+        exportName = session.displayName
+        exportFile = PDFFile(data: data)
+        showsExporter = true
+    }
+
+    private func exportFlattenedCopy() {
+        guard let data = session.flattenedData() else { return }
+        exportName = ((session.displayName as NSString).deletingPathExtension) + " (flattened).pdf"
         exportFile = PDFFile(data: data)
         showsExporter = true
     }

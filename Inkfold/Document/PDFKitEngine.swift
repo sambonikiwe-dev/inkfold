@@ -126,6 +126,19 @@ final class PDFKitEngine: PDFEngine {
         document.dataRepresentation()
     }
 
+    /// A copy with every annotation drawn into the page content, for sharing
+    /// with apps that show annotations badly or let others edit them.
+    func flattenedData() -> Data? {
+        document.dataRepresentation(options: [.burnInAnnotationsOption: true])
+    }
+
+    func insertTemplate(_ template: PDFDocument, at index: Int) -> Bool {
+        guard let page = template.page(at: 0)?.copy() as? PDFPage else { return false }
+        sourceDocuments.append(template)
+        document.insert(page, at: min(max(index, 0), pageCount))
+        return true
+    }
+
     func addTextMarkup(_ kind: TextMarkupKind, selection: PDFSelection, color: UIColor) -> [PlacedAnnotation] {
         var added: [PlacedAnnotation] = []
         for line in selection.selectionsByLine() {

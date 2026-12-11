@@ -114,4 +114,13 @@ final class InkfoldUITests: XCTestCase {
             XCTFail("The Pencil and touch settings didn't open. Screen:\n\(app.debugDescription)")
         }
     }
+
+    func testNotesAndHighlightsListOpens() {
+        let app = openSample()
+        press(app.buttons["More"])
+        press(app.buttons["Notes and highlights"])
+        if !app.staticTexts["No notes or highlights yet"].waitForExistence(timeout: 10) {
+            XCTFail("The notes and highlights list didn't open. Screen:\n\(app.debugDescription)")
+        }
+    }
 }

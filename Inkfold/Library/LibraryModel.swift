@@ -1,7 +1,65 @@
+import Combine
 import Foundation
 import InkfoldCore
 import SwiftUI
 
+/// The library and the list of open files, shared by every window so two windows
+/// never overwrite each other's list or edit the same PDF at once.
+final class LibraryStore: ObservableObject {
+    static let shared = LibraryStore()
+
+    @Published private(set) var index: LibraryIndex
+    @Published private(set) var backups: [BackupEntry] = []
+    private(set) var openPaths: Set<String> = []
+    private var openBackupIDs: Set<UUID> = []
+    private let storeURL: URL
+
+    init(folder: URL? = nil) {
+        let base = folder ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        storeURL = base.appendingPathComponent("library.json")
+        if let data = try? Data(contentsOf: storeURL), let saved = try? JSONDecoder().decode(LibraryIndex.self, from: data) {
+            index = saved
+        } else {
+            index = LibraryIndex()
+        }
+        refreshBackups()
+    }
+
+    func change(_ body: (inout LibraryIndex) -> Void) {
+        body(&index)
+        guard let data = try? JSONEncoder().encode(index) else { return }
+        try? data.write(to: storeURL, options: .atomic)
+    }
+
+    func isOpen(_ pathKey: String) -> Bool {
+        openPaths.contains(pathKey)
+    }
+
+    func didOpen(_ pathKey: String, backup: BackupEntry?) {
+        openPaths.insert(pathKey)
+        if let backup {
+            openBackupIDs.insert(backup.id)
+        }
+        refreshBackups()
+    }
+
+    func didClose(_ pathKey: String, backup: BackupEntry?) {
+        openPaths.remove(pathKey)
+        if let backup {
+            openBackupIDs.remove(backup.id)
+        }
+        refreshBackups()
+    }
+
+    /// Backups of files open in this run are still in use, so only the rest are
+    /// shown as left over from a crash or a failed save.
+    func refreshBackups() {
+        backups = BackupStore.shared.entries().filter { !openBackupIDs.contains($0.id) }
+    }
+}
+
+/// One window's library: what it has open and any message to show.
 final class LibraryModel: ObservableObject {
     @Published private(set) var index: LibraryIndex
     @Published private(set) var backups: [BackupEntry]
@@ -9,25 +67,27 @@ final class LibraryModel: ObservableObject {
     @Published var isOpening = false
     @Published var errorMessage: String?
 
-    private let storeURL: URL
+    private let store: LibraryStore
+    private var openingPath: String?
+    private var subscriptions: Set<AnyCancellable> = []
 
-    init() {
-        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        storeURL = folder.appendingPathComponent("library.json")
-        if let data = try? Data(contentsOf: storeURL), let saved = try? JSONDecoder().decode(LibraryIndex.self, from: data) {
-            index = saved
-        } else {
-            index = LibraryIndex()
-        }
-        backups = BackupStore.shared.entries()
+    init(store: LibraryStore = .shared) {
+        self.store = store
+        index = store.index
+        backups = store.backups
+        store.$index.sink { [weak self] in self?.index = $0 }.store(in: &subscriptions)
+        store.$backups.sink { [weak self] in self?.backups = $0 }.store(in: &subscriptions)
     }
 
     func open(url: URL) {
         guard openSession == nil, !isOpening else { return }
+        let file = DocumentFile(url: url)
+        guard !store.isOpen(file.pathKey) else {
+            errorMessage = "\(file.displayName) is already open in another window."
+            return
+        }
         isOpening = true
         DispatchQueue.global(qos: .userInitiated).async {
-            let file = DocumentFile(url: url)
             let result = Result { try file.read() }
             let bookmark = file.makeBookmark()
             DispatchQueue.main.async {
@@ -44,19 +104,32 @@ final class LibraryModel: ObservableObject {
         }
     }
 
+    func open(recordID: UUID) {
+        guard let record = store.index.record(recordID) else { return }
+        open(record)
+    }
+
     private func finishOpening(file: DocumentFile, result: Result<Data, Error>, bookmark: Data?) {
         defer { isOpening = false }
+        guard !store.isOpen(file.pathKey) else {
+            errorMessage = "\(file.displayName) is already open in another window."
+            return
+        }
         do {
             let data = try result.get()
-            let record = index.recordOpen(
-                displayName: file.displayName,
-                pathKey: file.pathKey,
-                bookmark: bookmark ?? Data(),
-                source: FileSource.detect(path: file.url.path, appContainerPath: NSHomeDirectory())
-            )
+            var record: DocumentRecord?
+            store.change { index in
+                record = index.recordOpen(
+                    displayName: file.displayName,
+                    pathKey: file.pathKey,
+                    bookmark: bookmark ?? Data(),
+                    source: FileSource.detect(path: file.url.path, appContainerPath: NSHomeDirectory())
+                )
+            }
+            guard let record else { return }
             let session = try DocumentSession(file: file, data: data, recordID: record.id, startPage: record.lastPageIndex)
-            index.update(record.id) { $0.pageCount = session.pageCount }
-            persist()
+            store.change { $0.update(record.id) { $0.pageCount = session.pageCount } }
+            store.didOpen(file.pathKey, backup: session.backup)
             openSession = session
         } catch {
             errorMessage = error.localizedDescription
@@ -66,13 +139,19 @@ final class LibraryModel: ObservableObject {
     func close(_ session: DocumentSession) {
         session.close { [weak self] in
             guard let self else { return }
-            self.index.update(session.recordID) {
-                $0.lastPageIndex = session.currentPageIndex
-                $0.pageCount = session.pageCount
+            self.store.change {
+                $0.update(session.recordID) {
+                    $0.lastPageIndex = session.currentPageIndex
+                    $0.pageCount = session.pageCount
+                }
             }
-            self.persist()
-            self.backups = BackupStore.shared.entries()
-            if case .failed(let message) = session.saveState {
+            self.store.didClose(session.pathKey, backup: session.backup)
+            if session.saveState == .conflict, let mine = session.exportData() {
+                let name = (session.displayName as NSString).deletingPathExtension + " (my edits).pdf"
+                BackupStore.shared.makeBackup(of: mine, displayName: name)
+                self.store.refreshBackups()
+                self.errorMessage = "\(session.displayName) changed somewhere else while it was open, so Inkfold didn't overwrite it. Your version is under Backups at the top of the library."
+            } else if case .failed(let message) = session.saveState {
                 self.errorMessage = "Your last changes to \(session.displayName) didn't save back to the file: \(message) Inkfold kept a backup of the original."
             }
             self.openSession = nil
@@ -80,26 +159,19 @@ final class LibraryModel: ObservableObject {
     }
 
     func togglePin(_ record: DocumentRecord) {
-        index.update(record.id) { $0.isPinned.toggle() }
-        persist()
+        store.change { $0.update(record.id) { $0.isPinned.toggle() } }
     }
 
     func remove(_ record: DocumentRecord) {
-        index.remove(record.id)
-        persist()
+        store.change { $0.remove(record.id) }
     }
 
     func discard(_ backup: BackupEntry) {
         BackupStore.shared.discard(backup)
-        backups = BackupStore.shared.entries()
+        store.refreshBackups()
     }
 
     func backupURL(_ backup: BackupEntry) -> URL {
         BackupStore.shared.url(for: backup)
-    }
-
-    private func persist() {
-        guard let data = try? JSONEncoder().encode(index) else { return }
-        try? data.write(to: storeURL, options: .atomic)
     }
 }

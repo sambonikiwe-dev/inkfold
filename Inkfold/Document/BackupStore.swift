@@ -30,6 +30,7 @@ final class BackupStore {
         return list.filter { FileManager.default.fileExists(atPath: url(for: $0).path) }
     }
 
+    @discardableResult
     func makeBackup(of data: Data, displayName: String) -> BackupEntry? {
         let entry = BackupEntry(id: UUID(), displayName: displayName, createdAt: Date())
         do {

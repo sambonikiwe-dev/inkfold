@@ -1,3 +1,4 @@
+import CryptoKit
 import InkfoldCore
 import PDFKit
 import PencilKit
@@ -8,6 +9,7 @@ enum SaveState: Equatable {
     case saved
     case edited
     case saving
+    case conflict
     case failed(String)
 
     var label: String {
@@ -15,6 +17,7 @@ enum SaveState: Equatable {
         case .saved: return "Saved"
         case .edited: return "Edited"
         case .saving: return "Saving…"
+        case .conflict: return "Changed elsewhere"
         case .failed: return "Not saved"
         }
     }
@@ -72,6 +75,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     }
     @Published var recolourIndex = 0
     @Published var notice: String?
+    @Published private(set) var templates: [TemplateStore.Template] = TemplateStore.shared.templates()
     @Published private(set) var recognitionStatus: String?
     @Published var doubleTapAction: PencilAction {
         didSet { Preferences.doubleTapAction = doubleTapAction }
@@ -81,11 +85,16 @@ final class DocumentSession: ObservableObject, Identifiable {
     }
 
     private let file: DocumentFile
-    private let backup: BackupEntry?
+
+    var pathKey: String { file.pathKey }
+    let backup: BackupEntry?
     private var saveWork: DispatchWorkItem?
     private var isWriting = false
     private var needsAnotherSave = false
     private var pendingCompletions: [() -> Void] = []
+    private var knownModification: Date?
+    private var knownDigest: SHA256.Digest
+    private var overwritesNextConflict = false
     private var pencilSwitch = PencilToolSwitch()
 
     init(file: DocumentFile, data: Data, recordID: UUID, startPage: Int) throws {
@@ -94,6 +103,8 @@ final class DocumentSession: ObservableObject, Identifiable {
         self.recordID = recordID
         displayName = file.displayName
         backup = BackupStore.shared.makeBackup(of: data, displayName: file.displayName)
+        knownModification = file.modificationDate()
+        knownDigest = SHA256.hash(data: data)
         pageCount = engine.pageCount
         currentPageIndex = min(max(startPage, 0), max(engine.pageCount - 1, 0))
         palette = Preferences.palette
@@ -337,6 +348,48 @@ final class DocumentSession: ObservableObject, Identifiable {
         }
     }
 
+    func notesAndHighlights() -> [SummaryItem] {
+        ink.withInkWritten { AnnotationList.items(in: engine.document) }
+    }
+
+    /// Writes the Markdown summary to a temporary file ready to share.
+    func summaryFile() -> URL? {
+        let text = NotesSummary.markdown(title: displayName, items: notesAndHighlights())
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let url = folder.appendingPathComponent(NotesSummary.fileName(for: displayName))
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    func flattenedData() -> Data? {
+        ink.withInkWritten { engine.flattenedData() }
+    }
+
+    func saveTemplate(fromPageAt index: Int, name: String) {
+        guard let page = engine.document.page(at: index) else { return }
+        let saved = ink.withInkWritten { TemplateStore.shared.save(page, name: name) }
+        templates = TemplateStore.shared.templates()
+        notice = saved == nil ? "Inkfold couldn't save that page as a template." : "Saved page \(index + 1) as the template \"\(saved?.name ?? name)\"."
+    }
+
+    func insertTemplate(_ template: TemplateStore.Template, at index: Int) {
+        guard let source = TemplateStore.shared.document(for: template) else {
+            notice = "Inkfold couldn't open the template \"\(template.name)\"."
+            return
+        }
+        editPages { $0.insertTemplate(source, at: index) }
+    }
+
+    func removeTemplate(_ template: TemplateStore.Template) {
+        TemplateStore.shared.remove(template)
+        templates = TemplateStore.shared.templates()
+    }
+
     func insertPage(style: PaperStyle, at index: Int, sizedLike reference: Int) {
         editPages { $0.insertBlankPage(style: style, at: index, sizedLike: reference) }
     }
@@ -429,13 +482,26 @@ final class DocumentSession: ObservableObject, Identifiable {
         needsAnotherSave = false
         saveState = .saving
         let file = self.file
+        let known = (date: knownModification, digest: knownDigest, overwrite: overwritesNextConflict)
+        overwritesNextConflict = false
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = Result { try file.write(data) }
+            let result = Result { () -> Date?? in
+                if !known.overwrite, Self.changedElsewhere(file, knownDate: known.date, knownDigest: known.digest) {
+                    return nil
+                }
+                try file.write(data)
+                return .some(file.modificationDate())
+            }
             DispatchQueue.main.async {
                 self.isWriting = false
                 switch result {
-                case .success:
+                case .success(.some(let written)):
+                    self.knownModification = written
+                    self.knownDigest = SHA256.hash(data: data)
                     self.saveState = self.needsAnotherSave ? .edited : .saved
+                case .success(.none):
+                    self.saveState = .conflict
+                    self.needsAnotherSave = false
                 case .failure(let error):
                     self.saveState = .failed(error.localizedDescription)
                     self.needsAnotherSave = false
@@ -450,6 +516,30 @@ final class DocumentSession: ObservableObject, Identifiable {
         }
     }
 
+    /// True when another app or device saved different content to the file
+    /// since Inkfold last read or wrote it.
+    private static func changedElsewhere(_ file: DocumentFile, knownDate: Date?, knownDigest: SHA256.Digest) -> Bool {
+        guard let knownDate, let current = file.modificationDate(), abs(current.timeIntervalSince(knownDate)) > 0.001 else {
+            return false
+        }
+        guard let onDisk = try? file.read() else { return false }
+        return SHA256.hash(data: onDisk) != knownDigest
+    }
+
+    func saveMineOverConflict() {
+        overwritesNextConflict = true
+        saveState = .edited
+        saveNow()
+    }
+
+    /// Stops saving to the original so the other version stays as it is, after
+    /// the user kept their own version as a separate copy.
+    func leaveOriginalAlone() {
+        saveWork?.cancel()
+        needsAnotherSave = false
+        saveState = .saved
+    }
+
     func exportData() -> Data? {
         ink.withInkWritten { engine.serialized() }
     }
@@ -459,9 +549,12 @@ final class DocumentSession: ObservableObject, Identifiable {
         ink.settleAll()
         saveNow { [weak self] in
             guard let self else { return completion() }
-            if case .failed = self.saveState {
+            switch self.saveState {
+            case .failed, .conflict:
                 completion()
                 return
+            default:
+                break
             }
             if let backup = self.backup {
                 BackupStore.shared.discard(backup)
