@@ -75,6 +75,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     }
     @Published var recolourIndex = 0
     @Published var notice: String?
+    @Published var excerptDraft: ExcerptDraft?
     @Published private(set) var templates: [TemplateStore.Template] = TemplateStore.shared.templates()
     @Published private(set) var recognitionStatus: String?
     @Published var doubleTapAction: PencilAction {
@@ -207,6 +208,23 @@ final class DocumentSession: ObservableObject, Identifiable {
         pdfView.clearSelection()
         hasTextSelection = false
         markEdited()
+    }
+
+    /// Highlights the selected text and opens it for tagging as a research excerpt.
+    func tagSelection() {
+        guard let pdfView, let selection = pdfView.currentSelection,
+              let text = selection.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty,
+              let page = selection.pages.first else { return }
+        let pageIndex = engine.document.index(for: page)
+        applyTextMarkup(.highlight)
+        excerptDraft = draft(text: text, pageIndex: pageIndex)
+    }
+
+    func draft(text: String, pageIndex: Int) -> ExcerptDraft {
+        ExcerptDraft(
+            excerpt: Excerpt(documentID: recordID, documentName: displayName, pageIndex: max(pageIndex, 0), text: text, constructIDs: []),
+            isNew: true
+        )
     }
 
     func beginNote(at viewPoint: CGPoint) {

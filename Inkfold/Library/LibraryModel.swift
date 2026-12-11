@@ -104,7 +104,10 @@ final class LibraryModel: ObservableObject {
         }
     }
 
-    func open(recordID: UUID) {
+    func open(recordID: UUID, page: Int? = nil) {
+        if let page {
+            store.change { $0.update(recordID) { $0.lastPageIndex = page } }
+        }
         guard let record = store.index.record(recordID) else { return }
         open(record)
     }

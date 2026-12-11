@@ -167,6 +167,7 @@ struct NotesSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var items: [SummaryItem] = []
     @State private var summaryURL: URL?
+    @State private var draft: ExcerptDraft?
 
     private var pages: [Int] {
         Array(Set(items.map(\.pageIndex))).sorted()
@@ -189,6 +190,25 @@ struct NotesSheet: View {
                                     Text(item.text.isEmpty ? "No text" : item.text)
                                         .lineLimit(4)
                                         .foregroundStyle(.primary)
+                                }
+                            }
+                            .swipeActions(edge: .trailing) {
+                                if !item.text.isEmpty {
+                                    Button {
+                                        draft = session.draft(text: item.text, pageIndex: pageIndex)
+                                    } label: {
+                                        Label("Tag", systemImage: "tag")
+                                    }
+                                    .tint(.indigo)
+                                }
+                            }
+                            .contextMenu {
+                                if !item.text.isEmpty {
+                                    Button {
+                                        draft = session.draft(text: item.text, pageIndex: pageIndex)
+                                    } label: {
+                                        Label("Tag for research", systemImage: "tag")
+                                    }
                                 }
                             }
                         }
@@ -224,6 +244,9 @@ struct NotesSheet: View {
                     }
                 }
             }
+        }
+        .sheet(item: $draft) { draft in
+            TagExcerptSheet(draft: draft)
         }
         .onAppear {
             items = session.notesAndHighlights()

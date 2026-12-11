@@ -43,6 +43,9 @@ struct ReaderView: View {
         .sheet(isPresented: $showsJump) {
             PageJumpSheet(session: session)
         }
+        .sheet(item: $session.excerptDraft) { draft in
+            TagExcerptSheet(draft: draft)
+        }
         .sheet(isPresented: $showsNotes) {
             NotesSheet(session: session)
         }
