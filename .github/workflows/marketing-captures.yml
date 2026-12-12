@@ -1,0 +1,109 @@
+name: Marketing captures
+
+# Screenshots and screen recordings for the App Store and promo videos, taken on
+# the iPad simulator. Runs only on pushes to marketing/ branches.
+on:
+  push:
+    branches: ['marketing/**']
+
+concurrency:
+  group: marketing-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick and boot an iPad Pro 13-inch simulator
+        id: sim
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)["devices"]
+          ipads = [(rt, d) for rt, ds in data.items() if "iOS" in rt for d in ds if d["name"].startswith("iPad")]
+          ipads.sort(key=lambda item: item[0], reverse=True)
+          big = [item for item in ipads if "13-inch" in item[1]["name"]]
+          rt, device = (big or ipads)[0]
+          print(device["udid"])
+          print(device["name"], rt, file=sys.stderr)
+          ')
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl status_bar "$udid" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
+          xcrun simctl ui "$udid" appearance light || true
+
+      - name: Build for testing
+        run: |
+          xcodebuild build-for-testing \
+            -project Inkfold.xcodeproj \
+            -scheme Inkfold \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build \
+            -quiet
+
+      - name: Screenshots
+        env:
+          TEST_RUNNER_INKFOLD_MARKETING: "1"
+        run: |
+          set +e
+          for test in test01ReaderWithMarkup test02PagesAndWritingSpace test03LassoRecolour test04NotesAndHighlights test05PencilSettings test06Library test07DrawWithFinger; do
+            xcodebuild test-without-building \
+              -project Inkfold.xcodeproj \
+              -scheme Inkfold \
+              -destination "id=${{ steps.sim.outputs.udid }}" \
+              -derivedDataPath build \
+              -only-testing "InkfoldUITests/MarketingCaptures/$test" \
+              -resultBundlePath "build/shots-$test.xcresult" \
+              -quiet
+            echo "$test finished with $?"
+          done
+          exit 0
+
+      - name: Screen recordings
+        env:
+          TEST_RUNNER_INKFOLD_MARKETING: "1"
+        run: |
+          set +e
+          mkdir -p captures/video
+          udid="${{ steps.sim.outputs.udid }}"
+          for test in testWalkthroughInk testWalkthroughWritingSpace testWalkthroughTools testWalkthroughLibrary; do
+            xcrun simctl io "$udid" recordVideo --codec=h264 --force "captures/video/$test.mov" &
+            recorder=$!
+            sleep 2
+            xcodebuild test-without-building \
+              -project Inkfold.xcodeproj \
+              -scheme Inkfold \
+              -destination "id=$udid" \
+              -derivedDataPath build \
+              -only-testing "InkfoldUITests/MarketingCaptures/$test" \
+              -resultBundlePath "build/video-$test.xcresult" \
+              -quiet
+            echo "$test finished with $?"
+            sleep 1
+            kill -INT "$recorder"
+            wait "$recorder"
+          done
+          exit 0
+
+      - name: Export screenshots
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p captures/screens
+          for bundle in build/shots-*.xcresult build/video-*.xcresult; do
+            [ -d "$bundle" ] || continue
+            name=$(basename "$bundle" .xcresult)
+            xcrun xcresulttool export attachments --path "$bundle" --output-path "captures/screens/$name" || true
+            xcrun xcresulttool get test-results tests --path "$bundle" --compact > "captures/screens/$name-results.json" || true
+          done
+          find captures -type f | sort
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: marketing-captures
+          path: captures
+          retention-days: 14

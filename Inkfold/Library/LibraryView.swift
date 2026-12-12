@@ -124,6 +124,8 @@ struct LibraryView: View {
         #if DEBUG
         if UITestFixture.isRequested, let url = UITestFixture.makeSample() {
             model.open(url: url)
+        } else if MarketingFixture.isRequested, let url = MarketingFixture.prepare() {
+            model.open(url: url)
         }
         #endif
     }
