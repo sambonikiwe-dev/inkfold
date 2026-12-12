@@ -7,6 +7,7 @@ final class InkfoldUITests: XCTestCase {
 
     private func launch(withSample: Bool, extraArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchArguments.append("-InkfoldNoAds")
         if withSample {
             app.launchArguments.append("-InkfoldUITestSample")
         }
