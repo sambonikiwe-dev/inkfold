@@ -82,8 +82,16 @@ final class InkfoldUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Page 3"].waitForExistence(timeout: 10))
     }
 
+    func testALocalCopyIsLabelledInTheLibrary() {
+        let app = openSample()
+        press(app.buttons["Done"])
+        let label = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This iPad (copy)'")).firstMatch
+        XCTAssertTrue(label.waitForExistence(timeout: 15), "The sample isn't labelled as a copy. Screen:\n\(app.debugDescription)")
+    }
+
     func testLibraryShowsOneBannerAlongTheBottom() {
-        let app = launch(withSample: false)
+        let app = openSample()
+        press(app.buttons["Done"])
         let banner = app.descendants(matching: .any).matching(identifier: "Ad banner")
         XCTAssertTrue(banner.firstMatch.waitForExistence(timeout: 15), "No banner in the Library. Screen:\n\(app.debugDescription)")
         XCTAssertEqual(banner.count, 1)

@@ -13,6 +13,7 @@ final class AdsController: ObservableObject {
     }
 
     static let shared = AdsController()
+    private static let launchCountKey = "launchCount"
 
     @Published private(set) var canShowAds = false
     let mode: Mode
@@ -38,6 +39,17 @@ final class AdsController: ObservableObject {
         }
         guard let configuration else { return .off }
         return .live(configuration)
+    }
+
+    /// Counts app launches, so the first launch can stay free of ads.
+    static func recordLaunch(defaults: UserDefaults = .standard) {
+        defaults.set(defaults.integer(forKey: launchCountKey) + 1, forKey: launchCountKey)
+    }
+
+    /// Screen tests count as a returning user, because a fresh simulator is always on its first launch.
+    func showsLibraryBanner(libraryIsEmpty: Bool, defaults: UserDefaults = .standard) -> Bool {
+        let launchCount = mode == .placeholder ? Int.max : defaults.integer(forKey: Self.launchCountKey)
+        return AdPolicy.showsLibraryBanner(libraryIsEmpty: libraryIsEmpty, launchCount: launchCount)
     }
 
     var bannerUnitID: String? {

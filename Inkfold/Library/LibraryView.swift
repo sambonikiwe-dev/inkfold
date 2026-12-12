@@ -56,7 +56,7 @@ struct LibraryView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if AdPolicy.allowsBanner(on: .library) {
+                if AdPolicy.allowsBanner(on: .library), ads.showsLibraryBanner(libraryIsEmpty: model.index.records.isEmpty) {
                     LibraryAdBanner(ads: ads)
                 }
             }
@@ -223,7 +223,7 @@ struct LibraryView: View {
     }
 
     private func details(for record: DocumentRecord) -> String {
-        var parts = [record.source.label, record.lastOpened.formatted(.relative(presentation: .named))]
+        var parts = [FileSource.listLabel(for: record, appContainerPath: NSHomeDirectory()), record.lastOpened.formatted(.relative(presentation: .named))]
         if let progress = record.progressText {
             parts.append(progress)
         }

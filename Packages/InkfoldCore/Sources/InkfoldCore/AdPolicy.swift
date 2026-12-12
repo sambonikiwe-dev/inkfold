@@ -8,11 +8,34 @@ public enum AppScreen: CaseIterable, Sendable {
     case research
 }
 
-/// Where ads may show and how they are requested.
+/// Where the Library banner stands, from asking for an ad to showing or giving up.
+public enum AdBannerState: Equatable, Sendable {
+    case loading
+    case loaded(height: Double)
+    case failed
+}
+
+/// Where ads may show, when, and how they are requested.
 public enum AdPolicy {
+    public static let reservedBannerHeight: Double = 66
+
     /// Only the Library carries a banner, so nothing ever covers the page being written on.
     public static func allowsBanner(on screen: AppScreen) -> Bool {
         screen == .library
+    }
+
+    /// Calm first screens: no banner on the first launch or while the Library is empty.
+    public static func showsLibraryBanner(libraryIsEmpty: Bool, launchCount: Int) -> Bool {
+        !libraryIsEmpty && launchCount > 1
+    }
+
+    /// Keeps room while an ad loads so the list doesn't jump, and gives it back if none comes.
+    public static func containerHeight(for state: AdBannerState) -> Double {
+        switch state {
+        case .loading: return reservedBannerHeight
+        case .loaded(let height): return max(height, 0)
+        case .failed: return 0
+        }
     }
 
     /// Asks Google for non-personalised ads only.
