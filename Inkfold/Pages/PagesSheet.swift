@@ -10,6 +10,10 @@ struct PagesSheet: View {
 
     private var style: PaperStyle { PaperStyle(rawValue: styleRaw) ?? .lined }
 
+    /// Splitting stays hidden until it has a line to drag and a preview, because a
+    /// fixed cut can slice a chart or slide in half.
+    static let writingSpaceModes: [SplitMode] = [.extendDown, .notesPageAfter]
+
     var body: some View {
         NavigationStack {
             List {
@@ -146,7 +150,7 @@ struct PagesSheet: View {
             }
         }
         Section("Make writing space") {
-            ForEach(SplitMode.allCases) { mode in
+            ForEach(Self.writingSpaceModes) { mode in
                 Button {
                     session.splitPage(at: index, mode: mode, style: style)
                 } label: {

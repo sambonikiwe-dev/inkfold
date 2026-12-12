@@ -22,16 +22,34 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
     steps:
-      - name: Check the Apple secrets are set
+      - uses: actions/checkout@v4
+
+      - name: Check the Apple identity and secrets
         run: |
-          for name in TEAM_ID BUNDLE_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY; do
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY; do
             if [ -z "${!name}" ]; then
               echo "::error::Secret for $name is missing. See README, Release to the App Store."
               exit 1
             fi
           done
-
-      - uses: actions/checkout@v4
+          if [ -z "$BUNDLE_ID" ]; then
+            BUNDLE_ID="$(sed -n 's/^INKFOLD_BUNDLE_ID = *//p' Config/Signing.xcconfig)"
+          fi
+          if [ -z "$TEAM_ID" ]; then
+            TEAM_ID="$(sed -n 's/^INKFOLD_TEAM_ID = *//p' Config/Signing.xcconfig)"
+          fi
+          case "$BUNDLE_ID" in
+            ""|com.example.*)
+              echo "::error::The bundle ID is still the placeholder. Run scripts/set-app-id.sh first."
+              exit 1
+              ;;
+          esac
+          if [ -z "$TEAM_ID" ]; then
+            echo "::error::No Apple team ID. Run scripts/set-app-id.sh first."
+            exit 1
+          fi
+          echo "BUNDLE_ID=$BUNDLE_ID" >> "$GITHUB_ENV"
+          echo "TEAM_ID=$TEAM_ID" >> "$GITHUB_ENV"
 
       - name: Use Xcode 16.4
         run: sudo xcode-select -s /Applications/Xcode_16.4.app
@@ -51,8 +69,8 @@ jobs:
             -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            DEVELOPMENT_TEAM="$TEAM_ID" \
-            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            INKFOLD_TEAM_ID="$TEAM_ID" \
+            INKFOLD_BUNDLE_ID="$BUNDLE_ID" \
             CODE_SIGN_STYLE=Automatic \
             CURRENT_PROJECT_VERSION="${{ inputs.build_number }}"
 

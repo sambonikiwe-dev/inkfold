@@ -1,92 +1,109 @@
 import InkfoldCore
 import SwiftUI
 
+/// The floating tool bar at the top of the reader, away from the writing hand.
+/// Colour and thickness open from the selected tool so the bar stays one row.
 struct MarkupToolbar: View {
     @ObservedObject var session: DocumentSession
+    @State private var showsStyle = false
+
+    static let minimumTarget: CGFloat = 44
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 14) {
-                ForEach(MarkupTool.allCases) { tool in
-                    toolButton(tool)
-                }
-                if session.tool.hasColour {
-                    Divider().frame(height: 28)
-                    colourButtons
-                    Divider().frame(height: 28)
-                    widthButtons
-                } else if session.tool == .eraser {
-                    Divider().frame(height: 28)
-                    Text("Erases whole strokes")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                } else if session.tool == .lasso {
-                    Divider().frame(height: 28)
-                    lassoControls
-                } else if session.tool == .textMarkup {
-                    Divider().frame(height: 28)
-                    textMarkupButtons
-                } else if session.tool == .note {
-                    Divider().frame(height: 28)
-                    Text("Tap the page to add a note, or tap a note to edit it")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+        VStack(spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                toolRow
+                ScrollView(.horizontal, showsIndicators: false) {
+                    toolRow
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            if let hint = contextControls {
+                hint
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.regularMaterial, in: Capsule())
+                    .shadow(color: .black.opacity(0.08), radius: 6, y: 1)
+            }
         }
-        .background(.bar)
+        .padding(.top, 8)
+        .padding(.horizontal, 12)
+    }
+
+    private var toolRow: some View {
+        HStack(spacing: 2) {
+            ForEach(MarkupTool.allCases) { tool in
+                toolButton(tool)
+            }
+            if session.tool.hasColour {
+                Divider().frame(height: 28).padding(.horizontal, 4)
+                styleButton
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().stroke(Color.primary.opacity(0.08)))
+        .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
     }
 
     private func toolButton(_ tool: MarkupTool) -> some View {
         Button {
-            session.tool = tool
+            if session.tool == tool, tool.hasColour {
+                showsStyle = true
+            } else {
+                session.tool = tool
+            }
         } label: {
             Image(systemName: symbol(for: tool))
                 .font(.title3)
-                .frame(width: 40, height: 36)
-                .background(session.tool == tool ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 8))
+                .frame(width: Self.minimumTarget, height: Self.minimumTarget)
+                .background(session.tool == tool ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 10))
+                .contentShape(Rectangle())
         }
         .accessibilityLabel(tool.title)
+        .accessibilityAddTraits(session.tool == tool ? .isSelected : [])
     }
 
-    private var colourButtons: some View {
+    private var styleButton: some View {
         let tool = session.tool
-        let selected = session.palette.setting(for: tool).colourIndex
-        return HStack(spacing: 10) {
-            ForEach(Array(ToolPalette.colours(for: tool).enumerated()), id: \.offset) { index, colour in
-                Button {
-                    session.palette.select(colourIndex: index, for: tool)
-                } label: {
-                    Circle()
-                        .fill(colour.color)
-                        .frame(width: 24, height: 24)
-                        .overlay(Circle().stroke(Color.primary.opacity(index == selected ? 0.8 : 0.15), lineWidth: index == selected ? 2.5 : 1))
-                        .padding(4)
-                }
-                .accessibilityLabel("Colour \(index + 1)")
-            }
+        let colour = session.palette.colour(for: tool)
+        let width = session.palette.setting(for: tool).widthIndex
+        return Button {
+            showsStyle = true
+        } label: {
+            Circle()
+                .fill(colour.color)
+                .frame(width: CGFloat(14 + width * 4), height: CGFloat(14 + width * 4))
+                .overlay(Circle().stroke(Color.primary.opacity(0.25)))
+                .frame(width: Self.minimumTarget, height: Self.minimumTarget)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("\(tool.title) colour and thickness")
+        .popover(isPresented: $showsStyle, arrowEdge: .top) {
+            ToolStylePopover(session: session)
+                .presentationCompactAdaptation(.popover)
         }
     }
 
-    private var widthButtons: some View {
-        let tool = session.tool
-        let selected = session.palette.setting(for: tool).widthIndex
-        return HStack(spacing: 8) {
-            ForEach(Array(ToolPalette.widths(for: tool).enumerated()), id: \.offset) { index, _ in
-                Button {
-                    session.palette.select(widthIndex: index, for: tool)
-                } label: {
-                    Circle()
-                        .fill(Color.primary)
-                        .frame(width: CGFloat(5 + index * 4), height: CGFloat(5 + index * 4))
-                        .frame(width: 30, height: 30)
-                        .background(index == selected ? Color.accentColor.opacity(0.18) : .clear, in: Circle())
-                }
-                .accessibilityLabel("Thickness \(index + 1)")
-            }
+    private var contextControls: AnyView? {
+        switch session.tool {
+        case .eraser:
+            return AnyView(hint("Erases whole strokes"))
+        case .lasso:
+            return AnyView(lassoControls)
+        case .textMarkup:
+            return AnyView(textMarkupButtons)
+        case .note:
+            return AnyView(hint("Tap the page to add a note, or tap a note to edit it"))
+        case .pen, .highlighter, .underline:
+            return nil
         }
+    }
+
+    private func hint(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
     }
 
     private var lassoControls: some View {
@@ -102,21 +119,14 @@ struct MarkupToolbar: View {
                     Button {
                         session.recolourIndex = index
                     } label: {
-                        Circle()
-                            .fill(colour.color)
-                            .frame(width: 24, height: 24)
-                            .overlay(Circle().stroke(Color.primary.opacity(index == session.recolourIndex ? 0.8 : 0.15), lineWidth: index == session.recolourIndex ? 2.5 : 1))
-                            .padding(4)
+                        ColourSwatch(colour: colour, isSelected: index == session.recolourIndex)
                     }
                     .accessibilityLabel("Recolour with colour \(index + 1)")
+                    .accessibilityValue(ToolPalette.penColourNames[index])
                 }
-                Text("Circle strokes to recolour them")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                hint("Circle strokes to recolour them")
             } else {
-                Text("Circle strokes, then drag to move them")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                hint("Circle strokes, then drag to move them")
             }
         }
     }
@@ -129,6 +139,7 @@ struct MarkupToolbar: View {
                 } label: {
                     Label(kind.title, systemImage: kind.systemImage)
                         .font(.subheadline)
+                        .frame(minHeight: 32)
                 }
                 .buttonStyle(.bordered)
                 .disabled(!session.hasTextSelection)
@@ -138,13 +149,12 @@ struct MarkupToolbar: View {
             } label: {
                 Label("Highlight and tag", systemImage: "tag")
                     .font(.subheadline)
+                    .frame(minHeight: 32)
             }
             .buttonStyle(.borderedProminent)
             .disabled(!session.hasTextSelection)
             if !session.hasTextSelection {
-                Text("Select text on the page first")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                hint("Select text on the page first")
             }
         }
     }
@@ -153,10 +163,83 @@ struct MarkupToolbar: View {
         switch tool {
         case .pen: return "pencil.tip"
         case .highlighter: return "highlighter"
+        case .underline: return "underline"
         case .eraser: return "eraser"
         case .lasso: return "lasso"
         case .textMarkup: return "character.cursor.ibeam"
         case .note: return "note.text"
         }
+    }
+}
+
+/// Colour, thickness and how strokes treat printed text, for the selected tool.
+struct ToolStylePopover: View {
+    @ObservedObject var session: DocumentSession
+
+    var body: some View {
+        let tool = session.tool
+        let setting = session.palette.setting(for: tool)
+        let names = ToolPalette.colourNames(for: tool)
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Colour")
+                .font(.subheadline.weight(.semibold))
+            HStack(spacing: 4) {
+                ForEach(Array(ToolPalette.colours(for: tool).enumerated()), id: \.offset) { index, colour in
+                    Button {
+                        session.palette.select(colourIndex: index, for: tool)
+                    } label: {
+                        ColourSwatch(colour: colour, isSelected: index == setting.colourIndex)
+                    }
+                    .accessibilityLabel(names[index])
+                    .accessibilityAddTraits(index == setting.colourIndex ? .isSelected : [])
+                }
+            }
+            Text("Thickness")
+                .font(.subheadline.weight(.semibold))
+            Picker("Thickness", selection: widthBinding(for: tool)) {
+                ForEach(Array(ToolPalette.widthNames.enumerated()), id: \.offset) { index, name in
+                    Text(name).tag(index)
+                }
+            }
+            .pickerStyle(.segmented)
+            if tool == .highlighter {
+                Toggle("Snap to text", isOn: $session.snapsToText)
+                Text("A stroke across printed words becomes a real highlight. On scans it stays freehand.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else if tool == .underline {
+                Picker("Line", selection: $session.lineMark) {
+                    Text(TextLineMark.underline.title).tag(TextLineMark.underline)
+                    Text(TextLineMark.strikeOut.title).tag(TextLineMark.strikeOut)
+                }
+                .pickerStyle(.segmented)
+                Text("Draw one line under or through printed words. On scans the line stays as you drew it.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(16)
+        .frame(width: 300)
+    }
+
+    private func widthBinding(for tool: MarkupTool) -> Binding<Int> {
+        Binding(
+            get: { session.palette.setting(for: tool).widthIndex },
+            set: { session.palette.select(widthIndex: $0, for: tool) }
+        )
+    }
+}
+
+struct ColourSwatch: View {
+    let colour: InkColour
+    let isSelected: Bool
+
+    var body: some View {
+        Circle()
+            .fill(colour.color)
+            .frame(width: 28, height: 28)
+            .overlay(Circle().stroke(Color.primary.opacity(isSelected ? 0.8 : 0.15), lineWidth: isSelected ? 2.5 : 1))
+            .frame(width: MarkupToolbar.minimumTarget, height: MarkupToolbar.minimumTarget)
+            .contentShape(Rectangle())
     }
 }

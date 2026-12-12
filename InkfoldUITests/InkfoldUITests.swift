@@ -81,14 +81,64 @@ final class InkfoldUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Page 3"].waitForExistence(timeout: 10))
     }
 
-    func testSplittingAPageMakesTwo() {
+    func testNotesPageAfterAddsAPageAndSplitIsHidden() {
         let app = openSample()
         openPages(app)
         pageMenu(1, in: app)
-        choose(app.buttons["Split into two pages"])
+        XCTAssertTrue(app.buttons["Add space below"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Split into two pages"].exists)
+        choose(app.buttons["Add notes page after"])
         if !app.staticTexts["Page 3"].waitForExistence(timeout: 15) {
-            XCTFail("The page didn't split. Screen:\n\(app.debugDescription)")
+            XCTFail("The notes page wasn't added. Screen:\n\(app.debugDescription)")
         }
+    }
+
+    func testAddSpaceBelowKeepsThePageCount() {
+        let app = openSample()
+        press(app.buttons["Add space below"])
+        let changed = NSPredicate(format: "label == 'Edited' OR label == 'Saving…'")
+        XCTAssertTrue(app.staticTexts.matching(changed).firstMatch.waitForExistence(timeout: 10), "Adding space didn't change the file")
+        XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 15), "The taller page didn't save")
+        openPages(app)
+        XCTAssertTrue(app.staticTexts["Page 2"].exists)
+        XCTAssertFalse(app.staticTexts["Page 3"].exists)
+    }
+
+    func testToolBarFloatsAtTheTopWithFullSizeButtons() {
+        let app = openSample()
+        let window = app.windows.firstMatch.frame
+        for name in ["Pen", "Highlighter", "Underline", "Eraser", "Lasso", "Select text", "Sticky note"] {
+            let button = app.buttons[name]
+            XCTAssertTrue(button.waitForExistence(timeout: 10), "Missing the \(name) tool")
+            XCTAssertGreaterThanOrEqual(button.frame.width, 44, "\(name) is narrower than 44 points")
+            XCTAssertGreaterThanOrEqual(button.frame.height, 44, "\(name) is shorter than 44 points")
+            XCTAssertLessThan(button.frame.midY, window.midY, "\(name) isn't in the top half of the screen")
+        }
+    }
+
+    func testColourAndThicknessOpenFromTheSelectedTool() {
+        let app = openSample()
+        press(app.buttons["Pen colour and thickness"])
+        if !app.buttons["Blue"].waitForExistence(timeout: 10) {
+            XCTFail("The pen's colours didn't open. Screen:\n\(app.debugDescription)")
+        }
+        XCTAssertTrue(app.buttons["Fine"].exists)
+        XCTAssertTrue(app.buttons["Bold"].exists)
+    }
+
+    func testUnderlineToolOffersStrikeOut() {
+        let app = openSample()
+        press(app.buttons["Underline"])
+        press(app.buttons["Underline colour and thickness"])
+        if !app.buttons["Strike out"].waitForExistence(timeout: 10) {
+            XCTFail("The underline tool's options didn't open. Screen:\n\(app.debugDescription)")
+        }
+    }
+
+    func testAFileOpenedAsACopySaysSo() {
+        let app = openSample()
+        XCTAssertTrue(app.buttons["Save back…"].waitForExistence(timeout: 10), "The copy banner isn't showing")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Copy on this iPad'")).firstMatch.exists)
     }
 
     func testFingerDrawingMarksTheFileEdited() {
