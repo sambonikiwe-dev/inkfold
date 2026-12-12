@@ -1,0 +1,85 @@
+name: App preview video
+
+on:
+  push:
+    branches: [marketing/app-preview-video]
+  workflow_dispatch:
+
+concurrency:
+  group: preview-video
+  cancel-in-progress: true
+
+jobs:
+  record:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick a 13-inch iPad Pro simulator
+        id: sim
+        run: |
+          xcodebuild -version
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)["devices"]
+          ipads = [(rt, d) for rt, ds in data.items() if "iOS" in rt for d in ds if d["name"].startswith("iPad Pro 13")]
+          if not ipads:
+              ipads = [(rt, d) for rt, ds in data.items() if "iOS" in rt for d in ds if d["name"].startswith("iPad Pro")]
+          ipads.sort(key=lambda item: item[0], reverse=True)
+          rt, device = ipads[0]
+          print(device["udid"])
+          print(device["name"], rt, file=sys.stderr)
+          ')
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
+      - name: Build for testing
+        run: |
+          xcodebuild build-for-testing \
+            -project Inkfold.xcodeproj -scheme Inkfold \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build -quiet
+
+      - name: Fresh simulator with a clean status bar
+        run: |
+          udid=${{ steps.sim.outputs.udid }}
+          xcrun simctl shutdown "$udid" || true
+          xcrun simctl erase "$udid"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl status_bar "$udid" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
+          sleep 5
+
+      - name: Record the preview run
+        run: |
+          udid=${{ steps.sim.outputs.udid }}
+          mkdir -p out
+          xcrun simctl io "$udid" recordVideo --codec=h264 --force out/raw.mov &
+          rec=$!
+          sleep 3
+          date +%s.%N > out/recording-start.txt
+          set +e
+          TEST_RUNNER_INKFOLD_RECORD_PREVIEW=1 xcodebuild test-without-building \
+            -project Inkfold.xcodeproj -scheme Inkfold \
+            -destination "id=$udid" -derivedDataPath build \
+            -only-testing:InkfoldUITests/AppPreviewRecording/testRecordAppPreview \
+            -resultBundlePath out/Preview.xcresult 2>&1 | tee out/test.log | grep -E "PREVIEW-MARK|error|failed|passed" || true
+          status=${PIPESTATUS[0]}
+          sleep 2
+          kill -INT "$rec"
+          wait "$rec"
+          xcrun xcresulttool export attachments --path out/Preview.xcresult --output-path out/screens || true
+          ls -la out out/screens || true
+          exit $status
+
+      - name: Upload the recording
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-recording
+          path: |
+            out/raw.mov
+            out/recording-start.txt
+            out/test.log
+            out/screens
+          retention-days: 14
