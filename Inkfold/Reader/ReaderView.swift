@@ -18,6 +18,7 @@ struct ReaderView: View {
     @State private var conflictDismissed = false
     @State private var showsExporter = false
     @State private var exportFile: PDFFile?
+    @State private var savesBack = false
 
     private var isRegular: Bool { sizeClass == .regular }
 
@@ -27,8 +28,13 @@ struct ReaderView: View {
                 if case .failed(let message) = session.saveState {
                     saveFailedBanner(message)
                 }
+                if session.copyState != .original {
+                    copyBanner
+                }
                 PDFReaderView(session: session, showsThumbnails: showsThumbnails && isRegular)
-                MarkupToolbar(session: session)
+                    .overlay(alignment: .top) {
+                        MarkupToolbar(session: session)
+                    }
             }
             .navigationTitle(session.displayName)
             .navigationBarTitleDisplayMode(.inline)
@@ -69,6 +75,12 @@ struct ReaderView: View {
             defaultFilename: exportName
         ) { result in
             exportFile = nil
+            if savesBack {
+                savesBack = false
+                if case .success(let url) = result {
+                    session.didSaveBack(to: url)
+                }
+            }
             if keepsBothAfterExport {
                 keepsBothAfterExport = false
                 if case .success = result {
@@ -110,6 +122,12 @@ struct ReaderView: View {
             }
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
+            Button {
+                session.addSpaceBelow()
+            } label: {
+                Image(systemName: "text.append")
+            }
+            .accessibilityLabel("Add space below")
             Button {
                 session.undoManager.undo()
             } label: {
@@ -233,6 +251,41 @@ struct ReaderView: View {
         }
         .padding(10)
         .background(Color.orange.opacity(0.12))
+    }
+
+    /// Names where the notes really are when iPadOS handed Inkfold a copy, so
+    /// nobody believes their notes reached the cloud when they haven't.
+    private var copyBanner: some View {
+        HStack(spacing: 12) {
+            switch session.copyState {
+            case .savedBack(let place):
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                Text("Saved to \(place)")
+                    .font(.footnote)
+            default:
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                Text("Copy on this iPad · your notes aren't in the original file yet")
+                    .font(.footnote)
+            }
+            Spacer()
+            if session.copyState == .localOnly {
+                Button("Save back…", action: saveBack)
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(session.copyState == .localOnly ? Color.orange.opacity(0.12) : Color.green.opacity(0.1))
+    }
+
+    private func saveBack() {
+        guard let data = session.exportData() else { return }
+        exportName = session.displayName
+        exportFile = PDFFile(data: data)
+        savesBack = true
+        showsExporter = true
     }
 
     private func exportCopy() {

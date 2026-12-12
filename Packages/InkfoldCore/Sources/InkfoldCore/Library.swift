@@ -36,6 +36,20 @@ public enum FileSource: String, Codable, CaseIterable {
         }
         return .files
     }
+
+    /// True when a file sits in the app's own inbox or temporary folder, which is
+    /// where iPadOS puts a copy when a provider can't hand over the original.
+    public static func isLocalCopy(path: String, appContainerPath: String) -> Bool {
+        let lower = withoutPrivatePrefix(path.lowercased())
+        let container = withoutPrivatePrefix(appContainerPath.lowercased())
+        guard !container.isEmpty, lower.hasPrefix(container) else { return false }
+        let inside = String(lower.dropFirst(container.count))
+        return inside.contains("/inbox/") || inside.contains("-inbox/") || inside.hasPrefix("/tmp/")
+    }
+
+    private static func withoutPrivatePrefix(_ path: String) -> String {
+        path.hasPrefix("/private/") ? String(path.dropFirst("/private".count)) : path
+    }
 }
 
 public struct DocumentRecord: Codable, Identifiable, Equatable {

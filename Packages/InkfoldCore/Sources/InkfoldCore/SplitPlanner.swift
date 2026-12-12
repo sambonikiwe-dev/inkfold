@@ -11,7 +11,7 @@ public enum SplitMode: String, CaseIterable, Identifiable, Codable {
     public var title: String {
         switch self {
         case .twoPages: return "Split into two pages"
-        case .extendDown: return "Extend page down"
+        case .extendDown: return "Add space below"
         case .notesPageAfter: return "Add notes page after"
         }
     }

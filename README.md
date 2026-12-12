@@ -1,6 +1,6 @@
 # Inkfold
 
-Inkfold is an iPad-first app for checking and annotating PDF notes with Apple Pencil. It opens PDFs in place from the Files app (this iPad, iCloud Drive, OneDrive, Google Drive), saves your markup back into the same file as standard PDF annotations, and adds writing space by inserting or splitting pages.
+Inkfold is an iPad-first app for checking and annotating PDF notes with Apple Pencil. It opens PDFs in place from the Files app (this iPad, iCloud Drive, OneDrive, Google Drive), saves your markup back into the same file as standard PDF annotations, and adds writing space below a page or as new pages.
 
 > **Status:** every change is built and tested on a GitHub Mac with an iPad simulator before it reaches `main` (see `.github/workflows/ci.yml`). Nothing has run on a real iPad yet, so Apple Pencil feel, palm rejection, double-tap and squeeze, and saving back to OneDrive and Google Drive still need a check on a device.
 
@@ -10,11 +10,13 @@ Inkfold is an iPad-first app for checking and annotating PDF notes with Apple Pe
 
 - **Library:** recent files, pinned files, "continue where you left off", search by file name, and an Open PDF button that uses the system Files picker. Each file shows where it came from and how far you've read.
 - **Reader:** continuous vertical scroll, a page thumbnails rail, pinch zoom, search in the text, and go to page.
-- **Markup:** pen, highlighter, eraser (whole strokes), lasso to move or recolour strokes, highlight, underline and strikethrough on selected text, and typed sticky notes. Four quick colours and three thicknesses per tool, remembered between sessions. Undo and redo.
+- **Markup:** a floating tool bar at the top of the page, away from the writing hand, with every button at least 44 points. Pen, highlighter, underline, eraser (whole strokes), lasso to move or recolour strokes, select text, and typed sticky notes. Tap the selected tool again for its colour and thickness (Fine, Medium, Bold), remembered between sessions. Undo and redo.
+- **One-stroke text markup:** on pages with real text, a highlighter stroke across words becomes a PDF highlight ("Snap to text", on by default), and the underline tool turns one line under or through words into a PDF underline or strikethrough. On scans, strokes stay as drawn.
 - **Apple Pencil:** the Pencil writes and a finger scrolls. The Pencil and touch settings (in the ⋯ menu) turn on drawing with a finger and set what double-tap and squeeze do: follow the system setting, switch to the eraser, switch back to the previous tool, or nothing.
 - **Scanned PDFs:** Make text searchable reads the text on scanned pages on the iPad and adds an invisible text layer, so search and text selection work. Nothing leaves the device.
-- **Page tools (iPad):** insert a blank, lined, grid, dotted or Cornell page before or after, make writing space (split into two pages, extend the page down, or add a notes page after), duplicate, rotate, delete, and drag to reorder.
-- **Saving:** autosaves about 1.5 seconds after each change and when the app goes to the background, writing back to the original file through file coordination. A backup of the original is kept until the file closes after a good save. If a save fails, a banner offers "Try again" and "Export a copy", and the backup stays in the library.
+- **Writing space:** the Add space below button in the reader makes the current page taller with ruled space under its content, which never cuts through anything. Splitting a page in two is hidden until it has a line to drag and a preview.
+- **Page tools (iPad):** insert a blank, lined, grid, dotted or Cornell page before or after, add space below or a notes page after, duplicate, rotate, delete, and drag to reorder.
+- **Saving:** autosaves about 1.5 seconds after each change and when the app goes to the background, writing back to the original file through file coordination. A backup of the original is kept until the file closes after a good save. If a save fails, a banner offers "Try again" and "Export a copy", and the backup stays in the library. When a provider hands Inkfold a copy instead of the original, the reader says the notes are only on this iPad and offers Save back, then names where the file was saved.
 - **iPhone:** reading and light markup. Page tools are iPad only for now.
 
 **Phase 2, comfort**
@@ -40,7 +42,7 @@ You need a Mac with **Xcode 16 or later** (the project uses Xcode 16's folder-sy
 
 1. Clone the repo and open `Inkfold.xcodeproj` in Xcode.
 2. Wait for Xcode to resolve the local `InkfoldCore` package (it shows under Package Dependencies in the navigator).
-3. Select the **Inkfold** target, open **Signing & Capabilities**, tick **Automatically manage signing**, and pick your Apple ID team. Change the bundle identifier from the placeholder `com.example.inkfold` to something of your own, such as `com.yourname.inkfold`.
+3. Set your bundle identifier and Apple team in one step: run `scripts/set-app-id.sh com.yourname.inkfold ABCDE12345` from the repo folder (the team ID is on the Membership page at developer.apple.com). Every target reads both from `Config/Signing.xcconfig`, so there is nothing to change in Xcode's Signing & Capabilities beyond leaving **Automatically manage signing** ticked.
 4. Pick an iPad simulator and press **Run** (⌘R).
 5. To run on your iPad, connect it by cable, trust the Mac, turn on **Developer Mode** on the iPad (Settings > Privacy & Security), pick it as the run destination and press Run. The first time, approve the developer profile on the iPad under Settings > General > VPN & Device Management.
 6. To run the unit tests, choose the **InkfoldCore** scheme and press ⌘U, or run `swift test` inside `Packages/InkfoldCore` in Terminal.
@@ -84,10 +86,10 @@ Packages/InkfoldCore/             platform-free maths with unit tests
 These steps need the app owner's Apple account, so they can't be done for you.
 
 1. **Join the Apple Developer Program** at developer.apple.com (99 USD a year). Note your Team ID from the Membership page.
-2. **Choose the bundle identifier,** such as `com.simplyautomate.inkfold`, and register it under Certificates, Identifiers & Profiles. Put it in the Inkfold target in Xcode in place of `com.example.inkfold`.
+2. **Choose the bundle identifier,** such as `com.simplyautomate.inkfold`, and register it under Certificates, Identifiers & Profiles. Then run `scripts/set-app-id.sh com.simplyautomate.inkfold YOURTEAMID` and commit `Config/Signing.xcconfig`. That one file sets the identifier and team for the app and its tests.
 3. **Create the app in App Store Connect** (My Apps, then +), with the same bundle identifier, the name Inkfold and the primary category Productivity.
 4. **Make an App Store Connect API key** (Users and Access, then Integrations, with the App Manager role) and download the `.p8` file.
-5. **Add five repository secrets** in GitHub (Settings, then Secrets and variables, then Actions): `APPLE_TEAM_ID`, `APP_BUNDLE_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, and `ASC_PRIVATE_KEY` (the whole text of the `.p8` file).
+5. **Add three repository secrets** in GitHub (Settings, then Secrets and variables, then Actions): `ASC_KEY_ID`, `ASC_ISSUER_ID`, and `ASC_PRIVATE_KEY` (the whole text of the `.p8` file). The workflow takes the bundle identifier and team from `Config/Signing.xcconfig`; `APP_BUNDLE_ID` and `APPLE_TEAM_ID` secrets, if you add them, override it.
 6. **Upload a build:** in GitHub, open Actions, pick **TestFlight**, press **Run workflow**, and give a build number one higher than the last. The build appears in TestFlight in App Store Connect after Apple processes it.
 7. **Test on your iPad** through the TestFlight app, using the two checks above.
 8. **Fill in the store listing:** description, keywords, support URL, a privacy policy URL (the text is ready in `docs/privacy.md`; publish it somewhere public, such as GitHub Pages, and add a support email), iPad screenshots (13-inch) and, because the app also runs on iPhone, iPhone screenshots (6.9-inch). The privacy answer is "Data Not Collected": the app has no accounts, analytics or tracking, and its privacy manifest (`Inkfold/App/PrivacyInfo.xcprivacy`) says so.

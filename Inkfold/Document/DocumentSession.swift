@@ -31,6 +31,13 @@ struct NoteDraft: Identifiable {
     var text: String
 }
 
+/// Where a file opened as a copy stands: only on this iPad, or saved back somewhere.
+enum CopyState: Equatable {
+    case original
+    case localOnly
+    case savedBack(String)
+}
+
 struct SearchHit: Identifiable {
     let id = UUID()
     let selection: PDFSelection
@@ -84,6 +91,13 @@ final class DocumentSession: ObservableObject, Identifiable {
     @Published var squeezeAction: PencilAction {
         didSet { Preferences.squeezeAction = squeezeAction }
     }
+    @Published var snapsToText: Bool {
+        didSet { Preferences.snapsToText = snapsToText }
+    }
+    @Published var lineMark: TextLineMark {
+        didSet { Preferences.lineMark = lineMark }
+    }
+    @Published private(set) var copyState: CopyState
 
     private let file: DocumentFile
 
@@ -112,6 +126,9 @@ final class DocumentSession: ObservableObject, Identifiable {
         allowsFingerDrawing = Preferences.allowsFingerDrawing
         doubleTapAction = Preferences.doubleTapAction
         squeezeAction = Preferences.squeezeAction
+        snapsToText = Preferences.snapsToText
+        lineMark = Preferences.lineMark
+        copyState = FileSource.isLocalCopy(path: file.url.path, appContainerPath: NSHomeDirectory()) ? .localOnly : .original
         overlayProvider.session = self
     }
 
@@ -121,6 +138,8 @@ final class DocumentSession: ObservableObject, Identifiable {
             return PKInkingTool(.pen, color: palette.colour(for: .pen).uiColor, width: CGFloat(palette.width(for: .pen)))
         case .highlighter:
             return PKInkingTool(.marker, color: palette.colour(for: .highlighter).uiColor, width: CGFloat(palette.width(for: .highlighter)))
+        case .underline:
+            return PKInkingTool(.pen, color: palette.colour(for: .underline).uiColor, width: CGFloat(palette.width(for: .underline)))
         case .eraser:
             return PKEraserTool(.vector)
         case .lasso:
@@ -197,6 +216,49 @@ final class DocumentSession: ObservableObject, Identifiable {
             session.replaceDrawing(on: page, with: previous, undoingTo: drawing)
         }
         markEdited()
+    }
+
+    /// Turns a stroke across printed text into a real PDF highlight, underline or
+    /// strikethrough. Returns the step that adds it, or nil to keep the stroke as ink.
+    func textSnap(for stroke: PKStroke, on page: PDFPage) -> (() -> Void)? {
+        let mark: TextLineMark
+        switch tool {
+        case .highlighter:
+            guard snapsToText else { return nil }
+            mark = .highlight
+        case .underline:
+            mark = lineMark
+        default:
+            return nil
+        }
+        guard let selection = textLine(markedBy: stroke, on: page, mark: mark) else { return nil }
+        let kind: TextMarkupKind
+        switch mark {
+        case .highlight: kind = .highlight
+        case .underline: kind = .underline
+        case .strikeOut: kind = .strikeOut
+        }
+        let colour = mark == .highlight ? palette.colour(for: .highlighter) : palette.colour(for: .underline)
+        return { [weak self] in
+            guard let self else { return }
+            let added = self.engine.addTextMarkup(kind, selection: selection, color: colour.uiColor)
+            guard !added.isEmpty else { return }
+            self.registerUndo(for: added, wereAdded: true)
+            self.markEdited()
+        }
+    }
+
+    private func textLine(markedBy stroke: PKStroke, on page: PDFPage, mark: TextLineMark) -> PDFSelection? {
+        guard let text = page.string, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let mapper = page.inkfoldMapper
+        let points = stroke.path.map { mapper.toPDF($0.location.applying(stroke.transform)) }
+        guard let first = points.first else { return nil }
+        let bounds = points.dropFirst().reduce(CGRect(origin: first, size: .zero)) { $0.union(CGRect(origin: $1, size: .zero)) }
+        guard TextSnap.isMarkingStroke(bounds),
+              let found = page.selection(for: TextSnap.searchArea(for: bounds, mark: mark)) else { return nil }
+        let lines = found.selectionsByLine().filter { !($0.string ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+        guard let index = TextSnap.markedLine(in: lines.map { $0.bounds(for: page) }, stroke: bounds, mark: mark) else { return nil }
+        return lines[index]
     }
 
     func applyTextMarkup(_ kind: TextMarkupKind) {
@@ -412,6 +474,19 @@ final class DocumentSession: ObservableObject, Identifiable {
         editPages { $0.insertBlankPage(style: style, at: index, sizedLike: reference) }
     }
 
+    /// Makes the current page taller with ruled space under its content, which
+    /// never cuts through what is already on the page.
+    func addSpaceBelow() {
+        let style = UserDefaults.standard.string(forKey: "newPageStyle").flatMap(PaperStyle.init(rawValue:)) ?? .lined
+        splitPage(at: currentPageIndex, mode: .extendDown, style: style)
+    }
+
+    func didSaveBack(to url: URL) {
+        let source = FileSource.detect(path: url.path)
+        let place = source == .files ? url.deletingLastPathComponent().lastPathComponent : source.label
+        copyState = .savedBack(place.isEmpty ? "Files" : place)
+    }
+
     func splitPage(at index: Int, mode: SplitMode, style: PaperStyle) {
         editPages { $0.splitPage(at: index, mode: mode, style: style) }
     }
@@ -462,6 +537,9 @@ final class DocumentSession: ObservableObject, Identifiable {
     }
 
     func markEdited() {
+        if case .savedBack = copyState {
+            copyState = .localOnly
+        }
         if case .saving = saveState {
             needsAnotherSave = true
         } else {
@@ -593,6 +671,8 @@ enum Preferences {
     private static let fingerKey = "allowsFingerDrawing"
     private static let doubleTapKey = "pencilDoubleTapAction"
     private static let squeezeKey = "pencilSqueezeAction"
+    private static let snapKey = "snapsToText"
+    private static let lineMarkKey = "lineMark"
 
     static var palette: ToolPalette {
         get {
@@ -613,6 +693,16 @@ enum Preferences {
     static var doubleTapAction: PencilAction {
         get { UserDefaults.standard.string(forKey: doubleTapKey).flatMap(PencilAction.init(rawValue:)) ?? .followSystem }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: doubleTapKey) }
+    }
+
+    static var snapsToText: Bool {
+        get { UserDefaults.standard.object(forKey: snapKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: snapKey) }
+    }
+
+    static var lineMark: TextLineMark {
+        get { UserDefaults.standard.string(forKey: lineMarkKey).flatMap(TextLineMark.init(rawValue:)).flatMap { $0 == .highlight ? nil : $0 } ?? .underline }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: lineMarkKey) }
     }
 
     static var squeezeAction: PencilAction {

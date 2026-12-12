@@ -5,6 +5,7 @@ public enum MarkupTool: String, CaseIterable, Identifiable, Codable {
     case pen
     case highlighter
     case eraser
+    case underline
     case lasso
     case textMarkup
     case note
@@ -16,14 +17,15 @@ public enum MarkupTool: String, CaseIterable, Identifiable, Codable {
         case .pen: return "Pen"
         case .highlighter: return "Highlighter"
         case .eraser: return "Eraser"
+        case .underline: return "Underline"
         case .lasso: return "Lasso"
         case .textMarkup: return "Select text"
         case .note: return "Sticky note"
         }
     }
 
-    public var drawsInk: Bool { self == .pen || self == .highlighter || self == .eraser || self == .lasso }
-    public var hasColour: Bool { self == .pen || self == .highlighter }
+    public var drawsInk: Bool { self == .pen || self == .highlighter || self == .underline || self == .eraser || self == .lasso }
+    public var hasColour: Bool { self == .pen || self == .highlighter || self == .underline }
 }
 
 /// An RGBA colour as plain numbers so tool settings can be stored and tested.
@@ -62,6 +64,9 @@ public struct ToolSetting: Codable, Equatable {
 public struct ToolPalette: Codable, Equatable {
     public static let penColours = ["#1C1C1E", "#1E5EFF", "#E5484D", "#2F9E44"].compactMap(InkColour.init(hex:))
     public static let highlighterColours = ["#FFD60A", "#7CF29A", "#FF8FC7", "#7CC4FF"].compactMap(InkColour.init(hex:))
+    public static let penColourNames = ["Black", "Blue", "Red", "Green"]
+    public static let highlighterColourNames = ["Yellow", "Green", "Pink", "Blue"]
+    public static let widthNames = ["Fine", "Medium", "Bold"]
     public static let penWidths: [Double] = [1.2, 2.2, 3.6]
     public static let highlighterWidths: [Double] = [10, 16, 24]
     public static let eraserWidths: [Double] = [8, 16, 32]
@@ -72,8 +77,14 @@ public struct ToolPalette: Codable, Equatable {
         settings = [
             .pen: ToolSetting(colourIndex: 0, widthIndex: 1),
             .highlighter: ToolSetting(colourIndex: 0, widthIndex: 1),
+            .underline: ToolSetting(colourIndex: 2, widthIndex: 0),
             .eraser: ToolSetting(colourIndex: 0, widthIndex: 1)
         ]
+    }
+
+    /// Spoken and shown names for a tool's colours, in the same order as `colours(for:)`.
+    public static func colourNames(for tool: MarkupTool) -> [String] {
+        tool == .highlighter ? highlighterColourNames : penColourNames
     }
 
     public static func colours(for tool: MarkupTool) -> [InkColour] {
@@ -89,7 +100,7 @@ public struct ToolPalette: Codable, Equatable {
     }
 
     public func setting(for tool: MarkupTool) -> ToolSetting {
-        settings[tool] ?? ToolSetting(colourIndex: 0, widthIndex: 1)
+        settings[tool] ?? ToolPalette().settings[tool] ?? ToolSetting(colourIndex: 0, widthIndex: 1)
     }
 
     public func colour(for tool: MarkupTool) -> InkColour {

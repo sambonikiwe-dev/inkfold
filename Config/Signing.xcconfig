@@ -1,0 +1,4 @@
+// The App Store identity. Run scripts/set-app-id.sh once the Apple Developer
+// account exists, or change these two lines by hand.
+INKFOLD_BUNDLE_ID = com.example.inkfold
+INKFOLD_TEAM_ID =

@@ -16,12 +16,14 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
     let page: PDFPage
     var onDrawingChange: ((PDFPage, PKDrawing) -> Void)?
     var onLassoFinished: ((PDFPage, [CGPoint]) -> Void)?
+    var onStrokeAdded: ((PDFPage, PKStroke) -> (() -> Void)?)?
 
     private let displaySize: CGSize
     private var isApplyingDrawing = false
     private let lassoGesture = UIPanGestureRecognizer()
     private let lassoLayer = CAShapeLayer()
     private var lassoPoints: [CGPoint] = []
+    private var strokeCount = 0
 
     init(page: PDFPage, drawing: PKDrawing) {
         self.page = page
@@ -66,6 +68,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
     func setDrawing(_ drawing: PKDrawing) {
         isApplyingDrawing = true
         canvas.drawing = drawing
+        strokeCount = drawing.strokes.count
         isApplyingDrawing = false
     }
 
@@ -117,6 +120,33 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
 
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
         guard !isApplyingDrawing else { return }
-        onDrawingChange?(page, canvasView.drawing)
+        let drawing = canvasView.drawing
+        let previousCount = strokeCount
+        strokeCount = drawing.strokes.count
+        if drawing.strokes.count == previousCount + 1, let stroke = drawing.strokes.last,
+           let addMarkup = onStrokeAdded?(page, stroke) {
+            DispatchQueue.main.async { [weak self] in
+                self?.replaceStrokeWithMarkup(expectedCount: previousCount, addMarkup: addMarkup)
+            }
+            return
+        }
+        onDrawingChange?(page, drawing)
+    }
+
+    /// Takes the stroke back off the canvas through its own undo, so the user's
+    /// next undo removes the text markup rather than an invisible stroke.
+    private func replaceStrokeWithMarkup(expectedCount: Int, addMarkup: () -> Void) {
+        if let undo = canvas.undoManager, undo.canUndo {
+            undo.undo()
+            if canvas.drawing.strokes.count != expectedCount, undo.canRedo {
+                undo.redo()
+            }
+        }
+        if canvas.drawing.strokes.count != expectedCount {
+            let kept = PKDrawing(strokes: Array(canvas.drawing.strokes.prefix(expectedCount)))
+            setDrawing(kept)
+            onDrawingChange?(page, kept)
+        }
+        addMarkup()
     }
 }
