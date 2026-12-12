@@ -282,10 +282,9 @@ enum MarketingFixture {
         return stride(from: 0.0, through: 2.15 * Double.pi, by: 0.04).map { t -> CGPoint in
             let grow = CGFloat(1 + 0.06 * t / (2 * Double.pi))
             let wobble = CGFloat(1 + 0.025 * sin(3 * t))
-            return CGPoint(
-                x: center.x + rx * grow * wobble * CGFloat(cos(t - 2.2)),
-                y: center.y + ry * grow * CGFloat(sin(t - 2.2))
-            )
+            let dx: CGFloat = rx * grow * wobble * CGFloat(cos(t - 2.2))
+            let dy: CGFloat = ry * grow * CGFloat(sin(t - 2.2))
+            return CGPoint(x: center.x + dx, y: center.y + dy)
         }
     }
 
@@ -312,11 +311,14 @@ enum MarketingFixture {
     private static func arrow(from start: CGPoint, to end: CGPoint) -> [[CGPoint]] {
         let control = CGPoint(x: (start.x + end.x) / 2, y: min(start.y, end.y) - 70)
         let shaft = stride(from: 0.0, through: 1.0, by: 0.02).map { t -> CGPoint in
-            let u = CGFloat(1 - t), v = CGFloat(t)
-            return CGPoint(
-                x: u * u * start.x + 2 * u * v * control.x + v * v * end.x,
-                y: u * u * start.y + 2 * u * v * control.y + v * v * end.y
-            )
+            let v = CGFloat(t)
+            let u: CGFloat = 1 - v
+            let a: CGFloat = u * u
+            let b: CGFloat = 2 * u * v
+            let c: CGFloat = v * v
+            let x: CGFloat = a * start.x + b * control.x + c * end.x
+            let y: CGFloat = a * start.y + b * control.y + c * end.y
+            return CGPoint(x: x, y: y)
         }
         let before = shaft[shaft.count - 4]
         let angle = atan2(end.y - before.y, end.x - before.x)
