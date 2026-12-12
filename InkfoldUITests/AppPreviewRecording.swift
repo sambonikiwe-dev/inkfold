@@ -22,8 +22,6 @@ final class AppPreviewRecording: XCTestCase {
         pause(2.5)
 
         mark("pen")
-        tap(app.buttons["Pen"])
-        pause(0.6)
         draw([(0.155, 0.222), (0.555, 0.222), (0.555, 0.302), (0.155, 0.302), (0.155, 0.222)])
         pause(0.4)
         draw([(0.585, 0.262), (0.665, 0.262)])
@@ -56,17 +54,8 @@ final class AppPreviewRecording: XCTestCase {
         scrollPage(by: 0.62)
         pause(0.4)
         scrollPage(by: 0.62)
-        pause(1.5)
+        pause(2.0)
         snap("05-space")
-        mark("finger-on")
-        setFingerDrawing()
-        pause(0.6)
-        tap(app.buttons["Pen"])
-        pause(0.4)
-        mark("sketch")
-        sketchProcessMap()
-        snap("06-sketch")
-        pause(1.5)
 
         mark("pages")
         tap(app.buttons["Pages"])
@@ -78,12 +67,23 @@ final class AppPreviewRecording: XCTestCase {
         pause(0.8)
         tap(notesPage)
         _ = app.staticTexts["Page 3"].waitForExistence(timeout: 15)
-        snap("07-pages")
+        snap("06-pages")
         pause(2.0)
-        if app.buttons["Done"].exists {
-            tap(app.buttons["Done"].firstMatch)
-        }
+        tap(app.buttons["Done"].firstMatch)
         pause(1.0)
+
+        mark("go-to-notes-page")
+        goToPage(2)
+        pause(1.0)
+        mark("finger-on")
+        setFingerDrawing()
+        pause(0.6)
+        tap(app.buttons["Pen"])
+        pause(0.6)
+        mark("sketch")
+        sketchProcessMap()
+        snap("07-sketch")
+        pause(2.5)
 
         mark("library")
         _ = app.staticTexts["Saved"].waitForExistence(timeout: 15)
@@ -95,9 +95,9 @@ final class AppPreviewRecording: XCTestCase {
         mark("end")
     }
 
-    /// Three steps joined by arrows, drawn in the space added below the page.
+    /// Three steps joined by arrows, drawn on the new notes page.
     private func sketchProcessMap() {
-        let top = 0.62, bottom = 0.72, middle = 0.67
+        let top = 0.30, bottom = 0.40, middle = 0.35
         for left in [0.18, 0.40, 0.62] {
             draw([(left, top), (left + 0.13, top), (left + 0.13, bottom), (left, bottom), (left, top)])
         }
@@ -115,6 +115,19 @@ final class AppPreviewRecording: XCTestCase {
         if app.buttons["Draw with finger"].exists || app.switches["Draw with finger"].exists {
             app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
         }
+    }
+
+    /// Jumps to a page with the reader's Go to page sheet.
+    private func goToPage(_ number: Int) {
+        tap(app.buttons["Go to page"])
+        let field = app.textFields.firstMatch
+        guard field.waitForExistence(timeout: 10) else {
+            XCTFail("Go to page didn't open:\n\(app.debugDescription)")
+            return
+        }
+        field.tap()
+        field.typeText("\(number)")
+        tap(app.buttons["Go"])
     }
 
     /// Drags the page up by a share of the window height, holding at the end so it doesn't fling.
