@@ -80,7 +80,11 @@ jobs:
         run: |
           command -v ffmpeg || brew install ffmpeg
           mkdir -p pub/screens
-          ffmpeg -y -loglevel error -i out/raw.mov -vf "fps=30,scale='if(gt(iw,ih),1600,-2)':'if(gt(iw,ih),-2,1600)'" -c:v libx264 -crf 16 -preset slow -pix_fmt yuv420p -an pub/proxy.mp4
+          first=$(grep -m1 "PREVIEW-MARK" out/test.log | awk '{print $3}')
+          start=$(cat out/recording-start.txt)
+          skip=$(python3 -c "print(max(0, $first - $start + 3 - 4))")
+          echo "$skip" > pub/trim-offset.txt
+          ffmpeg -y -loglevel error -ss "$skip" -i out/raw.mov -vf "fps=30,scale='if(gt(iw,ih),1600,-2)':'if(gt(iw,ih),-2,1600)'" -c:v libx264 -crf 16 -preset medium -pix_fmt yuv420p -an pub/proxy.mp4
           ffprobe -v error -show_entries stream=width,height,duration -of compact out/raw.mov > pub/raw-info.txt
           cp out/recording-start.txt out/test.log pub/
           find out/screens -name '*.png' | while read -r f; do sips -s format jpeg -Z 1400 "$f" --out "pub/screens/$(basename "${f%.png}").jpg" >/dev/null; done

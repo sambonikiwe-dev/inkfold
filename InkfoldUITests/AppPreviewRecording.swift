@@ -24,36 +24,46 @@ final class AppPreviewRecording: XCTestCase {
         mark("pen")
         tap(app.buttons["Pen"])
         pause(0.6)
-        let box = [(0.075, 0.245), (0.40, 0.245), (0.40, 0.335), (0.075, 0.335), (0.075, 0.245)]
-        draw(box)
-        pause(0.5)
-        draw([(0.47, 0.30), (0.56, 0.30)])
-        draw([(0.53, 0.28), (0.56, 0.30), (0.53, 0.32)])
+        draw([(0.155, 0.222), (0.555, 0.222), (0.555, 0.302), (0.155, 0.302), (0.155, 0.222)])
         pause(0.4)
-        draw([(0.80, 0.50), (0.815, 0.53), (0.85, 0.465)])
+        draw([(0.585, 0.262), (0.665, 0.262)])
+        draw([(0.64, 0.24), (0.665, 0.262), (0.64, 0.284)])
+        pause(0.4)
+        draw([(0.755, 0.50), (0.77, 0.53), (0.80, 0.465)])
         snap("02-pen")
         pause(1.2)
 
         mark("highlighter")
         tap(app.buttons["Highlighter"])
         pause(0.6)
-        draw([(0.075, 0.60), (0.55, 0.60)], duration: 0.08)
+        draw([(0.178, 0.585), (0.755, 0.585)], duration: 0.08)
         snap("03-highlight")
         pause(1.2)
 
         mark("underline")
         tap(app.buttons["Underline"])
         pause(0.6)
-        draw([(0.08, 0.70), (0.45, 0.70)], duration: 0.08)
+        draw([(0.17, 0.758), (0.61, 0.758)], duration: 0.08)
         snap("04-underline")
         pause(1.5)
 
+        mark("finger-off")
+        setFingerDrawing()
+        pause(0.8)
         mark("add-space")
         tap(app.buttons["Add space below"])
-        pause(2.0)
+        pause(1.5)
+        scrollPage(by: 0.62)
+        pause(0.4)
+        scrollPage(by: 0.62)
+        pause(1.5)
         snap("05-space")
+        mark("finger-on")
+        setFingerDrawing()
+        pause(0.6)
         tap(app.buttons["Pen"])
         pause(0.4)
+        mark("sketch")
         sketchProcessMap()
         snap("06-sketch")
         pause(1.5)
@@ -87,14 +97,32 @@ final class AppPreviewRecording: XCTestCase {
 
     /// Three steps joined by arrows, drawn in the space added below the page.
     private func sketchProcessMap() {
-        let top = 0.80, bottom = 0.88
-        for left in [0.12, 0.34, 0.56] {
+        let top = 0.62, bottom = 0.72, middle = 0.67
+        for left in [0.18, 0.40, 0.62] {
             draw([(left, top), (left + 0.13, top), (left + 0.13, bottom), (left, bottom), (left, top)])
         }
-        for start in [0.26, 0.48] {
-            draw([(start, 0.84), (start + 0.07, 0.84)])
-            draw([(start + 0.05, 0.825), (start + 0.07, 0.84), (start + 0.05, 0.855)])
+        for start in [0.32, 0.54] {
+            draw([(start, middle), (start + 0.07, middle)])
+            draw([(start + 0.05, middle - 0.018), (start + 0.07, middle), (start + 0.05, middle + 0.018)])
         }
+    }
+
+    /// Flips "Draw with finger" in the More menu, so a one-finger drag scrolls instead of drawing.
+    private func setFingerDrawing() {
+        tap(app.buttons["More"])
+        let toggle = app.switches["Draw with finger"].exists ? app.switches["Draw with finger"] : app.buttons["Draw with finger"]
+        tap(toggle)
+        if app.buttons["Draw with finger"].exists || app.switches["Draw with finger"].exists {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
+        }
+    }
+
+    /// Drags the page up by a share of the window height, holding at the end so it doesn't fling.
+    private func scrollPage(by share: Double) {
+        let window = app.windows.firstMatch
+        let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88))
+        let end = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88 - share))
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: 700, thenHoldForDuration: 0.3)
     }
 
     private func draw(_ points: [(Double, Double)], duration: TimeInterval = 0.05) {
