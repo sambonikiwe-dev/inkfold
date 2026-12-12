@@ -1,0 +1,928 @@
+Command line invocation:
+    /Applications/Xcode_16.4.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project Inkfold.xcodeproj -scheme Inkfold -destination id=5E16571E-2A89-4AE3-B9BE-177879F4FA77 -derivedDataPath build "-only-testing:InkfoldUITests/AppPreviewRecording/testRecordAppPreview" -resultBundlePath out/Preview.xcresult
+
+Resolve Package Graph
+
+
+Resolved source packages:
+  GoogleUserMessagingPlatform: https://github.com/googleads/swift-package-manager-google-user-messaging-platform.git @ 3.1.0
+  InkfoldCore: /Users/runner/work/inkfold/inkfold/Packages/InkfoldCore @ local
+  GoogleMobileAds: https://github.com/googleads/swift-package-manager-google-mobile-ads.git @ 13.13.0
+
+Writing result bundle at path:
+	/Users/runner/work/inkfold/inkfold/out/Preview.xcresult
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:5E16571E-2A89-4AE3-B9BE-177879F4FA77, OS:26.2, name:iPad Pro 13-inch (M5) }
+{ platform:iOS Simulator, arch:x86_64, id:5E16571E-2A89-4AE3-B9BE-177879F4FA77, OS:26.2, name:iPad Pro 13-inch (M5) }
+2026-12-12 10:00:45.769135+0000 InkfoldUITests-Runner[8354:30779] [UIKit App Config] `UIScene` lifecycle will soon be required. Failure to adopt will result in an assert in the future.
+2026-12-12 10:00:45.783917+0000 InkfoldUITests-Runner[8354:30779] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'Selected tests' started at 2026-12-12 10:00:55.386.
+Test Suite 'InkfoldUITests.xctest' started at 2026-12-12 10:00:55.387.
+Test Suite 'AppPreviewRecording' started at 2026-12-12 10:00:55.387.
+Test Case '-[InkfoldUITests.AppPreviewRecording testRecordAppPreview]' started.
+    t =     0.00s Start Test at 2026-12-12 10:00:55.388
+    t =     0.81s Set Up
+    t =     0.81s Setting device orientation to Landscape Left
+    t =     0.86s     Device orientation changed to Landscape Left
+    t =     1.36s     Interface orientation changed to Landscape Right
+    t =     1.75s     Wait for com.apple.DocumentManager.DockFolderViewService to idle
+    t =     2.09s     Wait for com.apple.springboard to idle
+    t =     3.09s Open com.example.inkfold
+    t =     3.09s     Launch com.example.inkfold
+    t =    38.55s         Setting up automation session
+    t =    43.30s         Wait for com.example.inkfold to idle
+    t =    46.46s Waiting 40.0s for "Done" Button to exist
+    t =    47.75s     Checking `Expect predicate `existsNoRetry == 1` for object "Done" Button`
+    t =    47.76s         Checking existence of `"Done" Button`
+PREVIEW-MARK reader-open 1797069708.27286
+    t =    52.93s Requesting snapshot of accessibility hierarchy for app with pid 8953
+    t =    56.39s Requesting snapshot of accessibility hierarchy for app with pid 8953
+PREVIEW-TREE
+Optional(Attributes: Application, 0x103460640, pid: 8953, label: 'Inkfold'
+Element subtree:
+ →Application, 0x103460640, pid: 8953, label: 'Inkfold'
+    Window (Main), 0x1034609a0, {{0.0, 0.0}, {1376.0, 1032.0}}
+      Other, 0x1034613f0, {{0.0, 0.0}, {1376.0, 1032.0}}
+        Other, 0x103461750, {{0.0, 0.0}, {1376.0, 1032.0}}
+          Other, 0x103461080, {{0.0, 0.0}, {1376.0, 1032.0}}
+            Other, 0x103460cf0, {{0.0, 0.0}, {1376.0, 1032.0}}
+              Other, 0x103461ab0, {{0.0, 0.0}, {1376.0, 1032.0}}
+                Other, 0x103461e40, {{0.0, 0.0}, {1376.0, 1032.0}}
+                  NavigationBar, 0x103462980, {{0.0, 32.0}, {1376.0, 102.0}}, identifier: 'Inkfold'
+                    Button, 0x103462cd0, {{12.0, 35.0}, {50.0, 44.0}}, label: 'Research'
+                    Button, 0x103463050, {{1063.5, 35.0}, {44.5, 44.0}}, label: 'Open PDF'
+                    SearchField, 0x1034633c0, {{1116.0, 39.0}, {240.0, 36.0}}, label: 'Search file names', placeholderValue: 'Search file names'
+                      Image, 0x103463720, {{1122.0, 47.5}, {20.5, 18.5}}, identifier: 'magnifyingglass', label: 'Search'
+                    StaticText, 0x103463a80, {{20.0, 85.5}, {108.5, 41.0}}, label: 'Inkfold'
+                  Other, 0x1034645e0, {{0.0, 0.0}, {1376.0, 1032.0}}
+                    Other, 0x103464970, {{0.0, 0.0}, {1376.0, 1032.0}}
+                      Other, 0x103464cc0, {{0.0, 0.0}, {1376.0, 1032.0}}
+                        Other, 0x103465020, {{0.0, 0.0}, {1376.0, 1032.0}}
+                          CollectionView, 0x103465380, {{0.0, 0.0}, {1376.0, 1032.0}}
+                            Other, 0x1034656e0, {{-20.0, -1930.0}, {1416.0, 2180.5}}
+                            Cell, 0x103465a50, {{20.0, 134.0}, {1336.0, 39.0}}
+                              Other, 0x103465da0, {{20.0, 134.0}, {1336.0, 39.0}}
+                              Other, 0x103466100, {{20.0, 134.0}, {1336.0, 39.0}}
+                                Other, 0x103466490, {{20.0, 134.0}, {1336.0, 39.0}}
+                                  Other, 0x1034667f0, {{20.0, 134.0}, {1336.0, 39.0}}
+                                    StaticText, 0x103466b80, {{20.0, 134.0}, {1336.0, 39.0}}, label: 'CONTINUE WHERE YOU LEFT OFF'
+                            Cell, 0x103466ee0, {{20.0, 173.0}, {1336.0, 60.0}}
+                              Other, 0x103467260, {{20.0, 173.0}, {1336.0, 60.0}}
+                                Other, 0x1034675e0, {{20.0, 173.0}, {1336.0, 60.0}}
+                              Other, 0x103467940, {{20.0, 173.0}, {1336.0, 60.0}}
+                                Other, 0x103467ce0, {{20.0, 173.0}, {1336.0, 60.0}}
+                                  Other, 0x103468060, {{20.0, 173.0}, {1336.0, 60.0}}
+                                    Button, 0x1034683c0, {{20.0, 173.0}, {1336.0, 60.0}}, label: 'Operations Strategy - Week 3.pdf, This device · 2 seconds ago · Page 1 of 2'
+                                      Image, 0x103468740, {{42.5, 191.5}, {18.5, 23.5}}, identifier: 'doc.richtext', label: 'Rich Text Document'
+                                      StaticText, 0x103468a90, {{77.5, 184.0}, {256.5, 20.5}}, label: 'Operations Strategy - Week 3.pdf'
+                                      StaticText, 0x103468df0, {{77.5, 207.5}, {230.5, 14.5}}, label: 'This device · 2 seconds ago · Page 1 of 2'
+                            Other, 0x103469150, {{-20.0, 250.5}, {1416.0, 2183.0}}
+                            Cell, 0x1034694c0, {{20.0, 250.5}, {1336.0, 39.0}}
+                              Other, 0x103469830, {{20.0, 250.5}, {1336.0, 39.0}}
+                              Other, 0x103469ba0, {{20.0, 250.5}, {1336.0, 39.0}}
+                                Other, 0x103469f00, {{20.0, 250.5}, {1336.0, 39.0}}
+                                  Other, 0x10346a940, {{20.0, 250.5}, {1336.0, 39.0}}
+                                    StaticText, 0x10346acc0, {{20.0, 250.5}, {1336.0, 39.0}}, label: 'RECENT'
+                            Cell, 0x10346b060, {{20.0, 289.5}, {1336.0, 60.0}}
+                              Other, 0x10346b3f0, {{20.0, 289.5}, {1336.0, 60.0}}
+                                Other, 0x10346b770, {{20.0, 289.5}, {1336.0, 60.0}}
+                              Other, 0x10346baf0, {{20.0, 289.5}, {1336.0, 60.0}}
+                                Other, 0x10346be80, {{20.0, 289.5}, {1336.0, 60.0}}
+                                  Other, 0x10346c200, {{20.0, 289.5}, {1336.0, 60.0}}
+                                    Button, 0x10346cc30, {{20.0, 289.5}, {1336.0, 60.0}}, label: 'Operations Strategy - Week 3.pdf, This device · 2 seconds ago · Page 1 of 2'
+                                      Image, 0x10346cfa0, {{42.5, 308.0}, {18.5, 23.5}}, identifier: 'doc.richtext', label: 'Rich Text Document'
+                                      StaticText, 0x10346d320, {{77.5, 300.5}, {256.5, 20.5}}, label: 'Operations Strategy - Week 3.pdf'
+                                      StaticText, 0x10346d6b0, {{77.5, 324.0}, {230.5, 14.5}}, label: 'This device · 2 seconds ago · Page 1 of 2'
+                            Other, 0x10346da20, {{1343.0, 82.0}, {30.0, 926.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                              Other, 0x10346e430, {{1370.0, 997.0}, {3.0, 7.0}}
+                            Other, 0x10346e7c0, {{1343.0, 82.0}, {30.0, 926.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                              Other, 0x10346eb30, {{1370.0, 997.0}, {3.0, 7.0}}
+      Other, 0x10346ee80, {{0.0, 0.0}, {1376.0, 1032.0}}
+        Other, 0x10346f210, {{0.0, 0.0}, {1376.0, 1032.0}}
+          Other, 0x10346f560, {{0.0, 0.0}, {1376.0, 1032.0}}
+            Other, 0x10346f8f0, {{0.0, 0.0}, {1376.0, 1032.0}}
+              NavigationBar, 0x10346fc60, {{0.0, 32.0}, {1376.0, 50.0}}, identifier: 'Operations Strategy - Week 3.pdf'
+                Other, 0x10346ffb0, {{20.0, 43.0}, {48.5, 28.5}}, label: 'Done'
+                  Other, 0x103470340, {{20.0, 43.0}, {48.5, 28.5}}
+                    Button, 0x1034706b0, {{20.0, 43.0}, {48.5, 28.5}}, label: 'Done'
+                Other, 0x103453e10, {{76.5, 49.0}, {37.5, 16.0}}, label: 'Saved'
+                  Other, 0x1034758a0, {{76.5, 49.0}, {37.5, 16.0}}
+                    StaticText, 0x10340a6d0, {{76.5, 49.0}, {37.5, 16.0}}, label: 'Saved'
+                StaticText, 0x103476dc0, {{554.5, 47.0}, {267.0, 20.5}}, label: 'Operations Strategy - Week 3.pdf'
+                Other, 0x103478690, {{961.0, 42.0}, {42.5, 30.5}}, identifier: 'text.append', label: 'Add space below'
+                  Other, 0x10343a2e0, {{961.0, 42.0}, {42.5, 30.5}}
+                    Button, 0x10347e980, {{961.0, 42.0}, {42.5, 30.5}}, identifier: 'text.append', label: 'Add space below'
+                Other, 0x1034773c0, {{1011.5, 41.0}, {41.5, 32.0}}, identifier: 'arrow.uturn.backward', label: 'Undo'
+                  Other, 0x1034847b0, {{1011.5, 41.0}, {41.5, 32.0}}
+                    Button, 0x103483ee0, {{1011.5, 41.0}, {41.5, 32.0}}, identifier: 'arrow.uturn.backward', label: 'Undo'
+                Other, 0x103483ac0, {{1061.0, 41.0}, {41.5, 32.0}}, identifier: 'arrow.uturn.forward', label: 'Redo'
+                  Other, 0x1034836a0, {{1061.0, 41.0}, {41.5, 32.0}}
+                    Button, 0x103483280, {{1061.0, 41.0}, {41.5, 32.0}}, identifier: 'arrow.uturn.forward', label: 'Redo'
+                Other, 0x103482e60, {{1110.5, 41.0}, {46.5, 32.0}}, identifier: 'sidebar.left', label: 'Page thumbnails'
+                  Other, 0x103482820, {{1110.5, 41.0}, {46.5, 32.0}}
+                    Button, 0x103482400, {{1110.5, 41.0}, {46.5, 32.0}}, identifier: 'sidebar.left', label: 'Page thumbnails'
+                Other, 0x103481fe0, {{1165.0, 40.5}, {42.0, 33.0}}, identifier: 'magnifyingglass', label: 'Search'
+                  Other, 0x103481bc0, {{1165.0, 40.5}, {42.0, 33.0}}
+                    Button, 0x10347d6c0, {{1165.0, 40.5}, {42.0, 33.0}}, identifier: 'magnifyingglass', label: 'Search'
+                Other, 0x1034794e0, {{1215.0, 43.0}, {50.0, 28.5}}, label: 'Go to page'
+                  Other, 0x1034790c0, {{1215.0, 43.0}, {50.0, 28.5}}
+                    Button, 0x103478a80, {{1215.0, 43.0}, {50.0, 28.5}}, label: 'Go to page'
+                Other, 0x103484df0, {{1273.0, 41.0}, {41.0, 32.0}}, identifier: 'square.grid.2x2', label: 'Pages'
+                  Other, 0x103484f10, {{1273.0, 41.0}, {41.0, 32.0}}
+                    Button, 0x103485030, {{1273.0, 41.0}, {41.0, 32.0}}, identifier: 'square.grid.2x2', label: 'Pages'
+                Other, 0x103485150, {{1322.0, 40.0}, {34.0, 34.0}}, label: 'More'
+                  Other, 0x103485270, {{1322.0, 40.0}, {34.0, 34.0}}
+                    Button, 0x103485390, {{1322.0, 40.0}, {34.0, 34.0}}, label: 'More'
+                      Button, 0x1034854b0, {{1322.0, 40.0}, {34.0, 34.0}}
+                        Other, 0x1034855d0, {{1322.0, 40.0}, {34.0, 34.0}}
+                          Image, 0x1034856f0, {{1322.0, 40.0}, {34.0, 34.0}}, identifier: 'ellipsis.circle', label: 'More'
+              Other, 0x103485810, {{0.0, 0.0}, {1376.0, 1032.0}}
+                Other, 0x103485930, {{0.0, 0.0}, {1376.0, 1032.0}}
+                  Other, 0x103485a50, {{0.0, 0.0}, {1376.0, 1032.0}}
+                    Other, 0x103485b70, {{0.0, 0.0}, {1376.0, 1032.0}}
+                      Other, 0x103485c90, {{0.0, 82.0}, {1376.0, 925.0}}
+                        Other, 0x103485db0, {{0.0, 82.0}, {92.0, 925.0}}, value: Page 1 of 2
+                          Other, 0x103485ed0, {{16.0, 464.0}, {60.0, 79.0}}
+                          Other, 0x103485ff0, {{16.0, 546.0}, {60.0, 79.0}}
+                        Other, 0x103486110, {{92.0, 82.0}, {1284.0, 925.0}}
+                          ScrollView, 0x103486230, {{92.0, 82.0}, {1284.0, 925.0}}
+                            TextView, 0x103486350, {{92.0, 72.0}, {1284.0, 3319.8}}, value: OPERATIONS STRATEG..., Keyboard Focused
+                              Other, 0x103486890, {{100.3, 81.8}, {1267.4, 1640.2}}
+                                Other, 0x103486690, {{232.8, 197.8}, {999.4, 1159.4}}
+                                  Other, 0x1034869b0, {{232.8, 197.8}, {999.4, 1159.4}}
+                                    Other, 0x103486ad0, {{232.8, 197.8}, {504.1, 148.1}}
+                                      Other, 0x103486bf0, {{232.8, 197.8}, {421.2, 24.7}}, label: 'OPERATIONS STRATEGY · WEEK 3'
+                                        StaticText, 0x103486d10, {{232.8, 197.8}, {421.2, 24.7}}, label: 'OPERATIONS STRATEGY · WEEK 3'
+                                      Other, 0x103486e30, {{232.8, 231.0}, {504.1, 74.1}}, label: 'Capacity and flow'
+                                        StaticText, 0x103486f50, {{232.8, 231.0}, {504.1, 74.1}}, label: 'Capacity and flow'
+                                      Other, 0x103487070, {{232.8, 313.8}, {172.4, 32.1}}, label: 'Lecture notes'
+                                        StaticText, 0x103487190, {{232.8, 313.8}, {172.4, 32.1}}, label: 'Lecture notes'
+                                    Other, 0x1034872b0, {{232.8, 392.5}, {988.3, 225.6}}
+                                      Other, 0x1034873d0, {{232.8, 392.5}, {142.1, 37.1}}, label: 'Key ideas'
+                                        StaticText, 0x1034874f0, {{232.8, 392.5}, {142.1, 37.1}}, label: 'Key ideas'
+                                      Other, 0x103487610, {{249.4, 446.3}, {971.7, 30.9}}, label: '• The bottleneck is the step with the least capacity. It sets the pace of the whole'
+                                        StaticText, 0x103487730, {{249.4, 446.3}, {971.7, 30.9}}, label: '• The bottleneck is the step with the least capacity. It sets the pace of the whole'
+                                      Other, 0x103487850, {{249.4, 477.2}, {103.8, 30.9}}, label: 'process.'
+                                        StaticText, 0x103487970, {{249.4, 477.2}, {103.8, 30.9}}, label: 'process.'
+                                      Other, 0x103487a90, {{249.4, 516.7}, {787.0, 101.3}}
+                                        Other, 0x103487bb0, {{249.4, 516.7}, {745.2, 30.9}}, label: ' An hour lost at the bottleneck is an hour lost for the system.'
+                                        Other, 0x103487cd0, {{249.4, 587.2}, {787.0, 30.9}}, label: ' Adding capacity anywhere else only builds up work in progress.'
+                                    Other, 0x103487df0, {{232.8, 682.4}, {999.4, 221.1}}
+                                      Other, 0x103487f10, {{232.8, 682.4}, {169.5, 37.1}}, label: 'Little's Law'
+                                        StaticText, 0x103488030, {{232.8, 682.4}, {169.5, 37.1}}, label: 'Little's Law'
+                                      Other, 0x103488150, {{232.8, 740.4}, {608.1, 44.5}}, label: 'Inventory = Throughput × Flow time'
+                                        StaticText, 0x103488270, {{232.8, 740.4}, {608.1, 44.5}}, label: 'Inventory = Throughput × Flow time'
+                                      Other, 0x103488390, {{232.8, 810.8}, {999.4, 92.7}}, label: 'If a clinic sees 12 patients an hour and each visit takes 30 minutes from arrival to
+exit, about six patients are inside at any moment. Cut the flow time and the waiting
+room empties without adding a single doctor.'
+                                        StaticText, 0x1034884b0, {{232.8, 810.8}, {999.4, 92.7}}, label: 'If a clinic sees 12 patients an hour and each visit takes 30 minutes from arrival to
+exit, about six patients are inside at any moment. Cut the flow time and the waiting
+room empties without adding a single doctor.'
+                                    Other, 0x1034885d0, {{232.8, 1001.4}, {995.5, 146.5}}
+                                      Other, 0x1034886f0, {{232.8, 1001.4}, {150.0, 37.1}}, label: 'Utilisation'
+                                        StaticText, 0x103488810, {{232.8, 1001.4}, {150.0, 37.1}}, label: 'Utilisation'
+                                      Other, 0x103488930, {{232.8, 1055.2}, {995.5, 92.7}}, label: 'Utilisation is the share of available time a resource is busy. Queues grow sharply
+as utilisation nears 100 per cent, so a little spare capacity at the bottleneck buys a
+lot of speed.'
+                                        StaticText, 0x103488a50, {{232.8, 1055.2}, {995.5, 92.7}}, label: 'Utilisation is the share of available time a resource is busy. Queues grow sharply
+as utilisation nears 100 per cent, so a little spare capacity at the bottleneck buys a
+lot of speed.'
+                                    Other, 0x103488b70, {{232.8, 1241.6}, {881.9, 115.6}}
+                                      Other, 0x103488c90, {{232.8, 1241.6}, {206.6, 37.1}}, label: 'For next week'
+                                        StaticText, 0x103488db0, {{232.8, 1241.6}, {206.6, 37.1}}, label: 'For next week'
+                                      Other, 0x103488ed0, {{232.8, 1295.4}, {881.9, 30.9}}, label: 'Read the case and map its process. Mark the bottleneck and work out its'
+                                        StaticText, 0x103488ff0, {{232.8, 1295.4}, {881.9, 30.9}}, label: 'Read the case and map its process. Mark the bottleneck and work out its'
+                                      Other, 0x103489110, {{232.8, 1326.3}, {124.7, 30.9}}, label: 'utilisation.'
+                                        StaticText, 0x103489230, {{232.8, 1326.3}, {124.7, 30.9}}, label: 'utilisation.'
+                              Other, 0x103489350, {{100.3, 1741.7}, {1267.4, 1640.2}}
+                                Other, 0x103489470, {{232.8, 1890.8}, {809.3, 109.6}}
+                                  Other, 0x103489590, {{232.8, 1890.8}, {809.3, 109.6}}
+                                    Other, 0x1034896b0, {{232.8, 1890.8}, {809.3, 109.6}}
+                                      Other, 0x1034897d0, {{232.8, 1890.8}, {809.3, 109.6}}, label: 'Process map exercise
+Sketch each step, its capacity per hour and the queue in front of it.'
+                                        StaticText, 0x1034898f0, {{232.8, 1890.8}, {809.3, 109.6}}, label: 'Process map exercise
+Sketch each step, its capacity per hour and the queue in front of it.'
+                            Other, 0x103486470, {{1343.0, 82.0}, {30.0, 925.0}}, label: 'Vertical scroll bar, 4 pages', value: 0%
+                              Other, 0x103489a10, {{1370.0, 88.0}, {3.0, 256.0}}
+                            Other, 0x103489b30, {{1343.0, 82.0}, {30.0, 925.0}}, label: 'Vertical scroll bar, 4 pages', value: 0%
+                              Other, 0x103489c50, {{1370.0, 88.0}, {3.0, 256.0}}
+                      Button, 0x103489d70, {{500.0, 94.0}, {44.0, 44.0}}, identifier: 'pencil.tip', label: 'Pen', Selected
+                      Button, 0x103489e90, {{546.0, 94.0}, {44.0, 44.0}}, identifier: 'highlighter', label: 'Highlighter'
+                      Button, 0x103489fb0, {{592.0, 94.0}, {44.0, 44.0}}, identifier: 'eraser', label: 'Eraser'
+                      Button, 0x10348a0d0, {{638.0, 94.0}, {44.0, 44.0}}, identifier: 'underline', label: 'Underline'
+                      Button, 0x10348a1f0, {{684.0, 94.0}, {44.0, 44.0}}, identifier: 'lasso', label: 'Lasso'
+                      Button, 0x10348a310, {{730.0, 94.0}, {44.0, 44.0}}, identifier: 'character.cursor.ibeam', label: 'Select text'
+                      Button, 0x10348a430, {{776.0, 94.0}, {44.0, 44.0}}, identifier: 'note.text', label: 'Sticky note'
+                      Button, 0x10348a550, {{832.5, 94.0}, {44.0, 44.0}}, label: 'Pen colour and thickness'
+Path to element:
+ →Application, 0x103460640, pid: 8953, label: 'Inkfold'
+Query chain:
+ →Find: Target Application 'com.example.inkfold'
+  Output: {
+    Application, 0x103648bb0, pid: 8953, label: 'Inkfold'
+  }
+)
+    t =    56.87s Find the Target Application 'com.example.inkfold'
+    t =    57.30s Added attachment named '01-reader'
+PREVIEW-MARK pen 1797069715.196416
+    t =    59.82s Press Window (First Match)[0.15, 0.22] for 0.1 seconds, then drag to Window (First Match)[0.56, 0.22] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =    59.82s     Wait for com.example.inkfold to idle
+    t =    59.82s     Find the Window (First Match)
+    t =    59.83s     Check for interrupting elements affecting Window
+    t =    59.96s         Wait for com.apple.springboard to idle
+    t =    60.05s     Synthesize event
+    t =    60.05s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    60.06s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    60.07s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    60.09s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    60.10s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    61.24s     Wait for com.example.inkfold to idle
+    t =    61.43s Press Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.56, 0.22] for 0.1 seconds, then drag to Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.56, 0.30] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =    61.43s     Wait for com.example.inkfold to idle
+    t =    61.44s     Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    61.51s     Check for interrupting elements affecting Window
+    t =    61.61s         Wait for com.apple.springboard to idle
+    t =    61.65s     Synthesize event
+    t =    61.65s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    61.66s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    61.67s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    61.68s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    61.70s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    62.10s     Wait for com.example.inkfold to idle
+    t =    62.13s Press Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.56, 0.30] for 0.1 seconds, then drag to Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.15, 0.30] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =    62.13s     Wait for com.example.inkfold to idle
+    t =    62.14s     Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    62.16s     Check for interrupting elements affecting Window
+    t =    62.27s         Wait for com.apple.springboard to idle
+    t =    62.31s     Synthesize event
+    t =    62.31s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    62.33s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    62.35s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    62.37s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    62.39s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    63.31s     Wait for com.example.inkfold to idle
+    t =    63.40s Press Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.15, 0.30] for 0.1 seconds, then drag to Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.15, 0.22] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =    63.40s     Wait for com.example.inkfold to idle
+    t =    63.41s     Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    63.44s     Check for interrupting elements affecting Window
+    t =    63.58s         Wait for com.apple.springboard to idle
+    t =    63.61s     Synthesize event
+    t =    63.61s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    63.65s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    63.68s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    63.73s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    63.78s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    64.18s     Wait for com.example.inkfold to idle
+    t =    64.60s Press Window (First Match)[0.58, 0.26] for 0.1 seconds, then drag to Window (First Match)[0.67, 0.26] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =    64.60s     Wait for com.example.inkfold to idle
+    t =    64.60s     Find the Window (First Match)
+    t =    64.61s     Check for interrupting elements affecting Window
+    t =    64.77s         Wait for com.apple.springboard to idle
+    t =    64.86s     Synthesize event
+    t =    64.87s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    65.01s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    65.07s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    65.11s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    65.16s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    65.64s     Wait for com.example.inkfold to idle
+    t =    65.64s Press Window (First Match)[0.64, 0.24] for 0.1 seconds, then drag to Window (First Match)[0.67, 0.26] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =    65.64s     Wait for com.example.inkfold to idle
+    t =    65.65s     Find the Window (First Match)
+    t =    65.68s     Check for interrupting elements affecting Window
+    t =    65.84s         Wait for com.apple.springboard to idle
+    t =    65.89s     Synthesize event
+    t =    65.90s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    65.91s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    65.93s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    65.95s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    65.98s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    66.33s     Wait for com.example.inkfold to idle
+    t =    66.36s Press Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.67, 0.26] for 0.1 seconds, then drag to Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.64, 0.28] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =    66.36s     Wait for com.example.inkfold to idle
+    t =    66.37s     Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    66.40s     Check for interrupting elements affecting Window
+    t =    66.52s         Wait for com.apple.springboard to idle
+    t =    66.57s     Synthesize event
+    t =    66.57s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    66.61s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    66.63s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    66.65s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    66.67s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    67.02s     Wait for com.example.inkfold to idle
+    t =    67.43s Press Window (First Match)[0.76, 0.50] for 0.1 seconds, then drag to Window (First Match)[0.77, 0.53] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =    67.43s     Wait for com.example.inkfold to idle
+    t =    67.44s     Find the Window (First Match)
+    t =    67.45s     Check for interrupting elements affecting Window
+    t =    67.57s         Wait for com.apple.springboard to idle
+    t =    67.62s     Synthesize event
+    t =    67.62s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    67.64s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    67.65s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    67.67s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    67.70s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    68.05s     Wait for com.example.inkfold to idle
+    t =    68.06s Press Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.77, 0.53] for 0.1 seconds, then drag to Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.80, 0.47] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =    68.06s     Wait for com.example.inkfold to idle
+    t =    68.07s     Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    68.08s     Check for interrupting elements affecting Window
+    t =    68.18s         Wait for com.apple.springboard to idle
+    t =    68.22s     Synthesize event
+    t =    68.22s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    68.24s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    68.26s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    68.27s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    68.29s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    68.69s     Wait for com.example.inkfold to idle
+    t =    68.70s Find the Target Application 'com.example.inkfold'
+    t =    69.11s Added attachment named '02-pen'
+PREVIEW-MARK highlighter 1797069725.7059221
+    t =    70.32s Waiting 10.0s for "Highlighter" Button to exist
+    t =    71.36s     Checking `Expect predicate `existsNoRetry == 1` for object "Highlighter" Button`
+    t =    71.41s         Checking existence of `"Highlighter" Button`
+    t =    71.93s Find the "Highlighter" Button
+    t =    72.39s Tap "highlighter" Button
+    t =    72.39s     Wait for com.example.inkfold to idle
+    t =    72.39s     Find the "highlighter" Button
+    t =    72.77s     Check for interrupting elements affecting "highlighter" Button
+    t =    72.85s         Wait for com.apple.springboard to idle
+    t =    72.89s     Synthesize event
+    t =    73.19s     Wait for com.example.inkfold to idle
+    t =    73.81s Press Window (First Match)[0.18, 0.58] for 0.1 seconds, then drag to Window (First Match)[0.76, 0.58] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =    73.81s     Wait for com.example.inkfold to idle
+    t =    73.82s     Find the Window (First Match)
+    t =    73.83s     Check for interrupting elements affecting Window
+    t =    73.89s         Wait for com.apple.springboard to idle
+    t =    73.92s     Synthesize event
+    t =    73.92s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    73.93s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    73.95s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    73.96s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    73.98s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    75.18s     Wait for com.example.inkfold to idle
+    t =    75.19s Find the Target Application 'com.example.inkfold'
+    t =    75.72s Added attachment named '03-highlight'
+PREVIEW-MARK underline 1797069732.3148952
+    t =    76.93s Waiting 10.0s for "Underline" Button to exist
+    t =    77.96s     Checking `Expect predicate `existsNoRetry == 1` for object "Underline" Button`
+    t =    77.96s         Checking existence of `"Underline" Button`
+    t =    78.38s Find the "Underline" Button
+    t =    78.74s Tap "underline" Button
+    t =    78.74s     Wait for com.example.inkfold to idle
+    t =    78.75s     Find the "underline" Button
+    t =    79.06s     Check for interrupting elements affecting "underline" Button
+    t =    79.15s         Wait for com.apple.springboard to idle
+    t =    79.18s     Synthesize event
+    t =    79.48s     Wait for com.example.inkfold to idle
+    t =    80.09s Press Window (First Match)[0.17, 0.76] for 0.1 seconds, then drag to Window (First Match)[0.61, 0.76] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =    80.09s     Wait for com.example.inkfold to idle
+    t =    80.10s     Find the Window (First Match)
+    t =    80.11s     Check for interrupting elements affecting Window
+    t =    80.18s         Wait for com.apple.springboard to idle
+    t =    80.20s     Synthesize event
+    t =    80.20s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    80.21s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    80.23s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    80.24s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    80.25s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    81.24s     Wait for com.example.inkfold to idle
+    t =    81.25s Find the Target Application 'com.example.inkfold'
+    t =    81.72s Added attachment named '04-underline'
+PREVIEW-MARK finger-off 1797069738.614221
+    t =    83.23s Waiting 10.0s for "More" Button to exist
+    t =    84.29s     Checking `Expect predicate `existsNoRetry == 1` for object "More" Button`
+    t =    84.29s         Checking existence of `"More" Button`
+    t =    84.66s Find the "More" Button
+    t =    85.30s Tap "More" Button[0.50, 0.50]
+    t =    85.30s     Wait for com.example.inkfold to idle
+    t =    85.31s     Find the "More" Button
+    t =    85.84s     Check for interrupting elements affecting "More" Button
+    t =    85.97s         Wait for com.apple.springboard to idle
+    t =    86.01s     Synthesize event
+    t =    86.02s         Find the "More" Button
+    t =    86.68s         Find the "More" Button
+    t =    87.26s         Find the "More" Button
+    t =    88.04s     Wait for com.example.inkfold to idle
+    t =    88.63s Checking existence of `"Draw with finger" Switch`
+    t =    89.61s Waiting 10.0s for "Draw with finger" Button to exist
+    t =    90.62s     Checking `Expect predicate `existsNoRetry == 1` for object "Draw with finger" Button`
+    t =    90.62s         Checking existence of `"Draw with finger" Button`
+    t =    91.02s Find the "Draw with finger" Button
+    t =    91.63s Tap "Draw with finger" Button
+    t =    91.63s     Wait for com.example.inkfold to idle
+    t =    91.63s     Find the "Draw with finger" Button
+    t =    92.17s     Check for interrupting elements affecting "Draw with finger" Button
+    t =    92.25s         Wait for com.apple.springboard to idle
+    t =    92.28s     Synthesize event
+    t =    92.61s     Wait for com.example.inkfold to idle
+    t =    93.05s Checking existence of `"Draw with finger" Button`
+    t =    94.06s Checking existence of `"Draw with finger" Switch`
+PREVIEW-MARK add-space 1797069750.686163
+    t =    95.30s Waiting 10.0s for "Add space below" Button to exist
+    t =    96.31s     Checking `Expect predicate `existsNoRetry == 1` for object "Add space below" Button`
+    t =    96.31s         Checking existence of `"Add space below" Button`
+    t =    96.74s Find the "Add space below" Button
+    t =    97.15s Tap "text.append" Button
+    t =    97.15s     Wait for com.example.inkfold to idle
+    t =    97.16s     Find the "text.append" Button
+    t =    97.57s     Check for interrupting elements affecting "text.append" Button
+    t =    97.63s         Wait for com.apple.springboard to idle
+    t =    97.66s     Synthesize event
+    t =    98.00s     Wait for com.example.inkfold to idle
+    t =    99.60s Press Window (First Match)[0.50, 0.88] for 0.1 seconds, then drag to Window (First Match)[0.50, 0.26] with velocity of 700.00 pixels per second, and then hold for 0.3 seconds 
+    t =    99.60s     Wait for com.example.inkfold to idle
+    t =    99.60s     Find the Window (First Match)
+    t =    99.62s     Check for interrupting elements affecting Window
+    t =    99.70s         Wait for com.apple.springboard to idle
+    t =    99.73s     Synthesize event
+    t =    99.73s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    99.75s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    99.76s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    99.77s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =    99.79s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   101.33s     Wait for com.example.inkfold to idle
+    t =   103.49s Press Window (First Match)[0.50, 0.88] for 0.1 seconds, then drag to Window (First Match)[0.50, 0.26] with velocity of 700.00 pixels per second, and then hold for 0.3 seconds 
+    t =   103.49s     Wait for com.example.inkfold to idle
+    t =   103.50s     Find the Window (First Match)
+    t =   103.52s     Check for interrupting elements affecting Window
+    t =   103.63s         Wait for com.apple.springboard to idle
+    t =   103.68s     Synthesize event
+    t =   103.68s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   103.75s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   103.85s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   103.89s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   103.93s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   105.58s     Wait for com.example.inkfold to idle
+    t =   109.25s Find the Target Application 'com.example.inkfold'
+    t =   109.65s Added attachment named '05-space'
+PREVIEW-MARK pages 1797069765.041708
+    t =   109.66s Waiting 10.0s for "Pages" Button to exist
+    t =   110.69s     Checking `Expect predicate `existsNoRetry == 1` for object "Pages" Button`
+    t =   110.70s         Checking existence of `"Pages" Button`
+    t =   111.28s Find the "Pages" Button
+    t =   111.91s Tap "square.grid.2x2" Button
+    t =   111.91s     Wait for com.example.inkfold to idle
+    t =   111.91s     Find the "square.grid.2x2" Button
+    t =   112.53s     Check for interrupting elements affecting "square.grid.2x2" Button
+    t =   112.62s         Wait for com.apple.springboard to idle
+    t =   112.67s     Synthesize event
+    t =   112.99s     Wait for com.example.inkfold to idle
+    t =   113.55s Waiting 10.0s for "Page 1" StaticText to exist
+    t =   114.57s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 1" StaticText`
+    t =   114.57s         Checking existence of `"Page 1" StaticText`
+    t =   116.24s Waiting 10.0s for "Actions for page 1" Button to exist
+    t =   117.29s     Checking `Expect predicate `existsNoRetry == 1` for object "Actions for page 1" Button`
+    t =   117.30s         Checking existence of `"Actions for page 1" Button`
+    t =   117.70s Find the "Actions for page 1" Button
+    t =   118.11s Tap "Actions for page 1" Button[0.50, 0.50]
+    t =   118.11s     Wait for com.example.inkfold to idle
+    t =   118.11s     Find the "Actions for page 1" Button
+    t =   118.47s     Check for interrupting elements affecting "Actions for page 1" Button
+    t =   118.55s         Wait for com.apple.springboard to idle
+    t =   118.57s     Synthesize event
+    t =   118.57s         Find the "Actions for page 1" Button
+    t =   118.92s         Find the "Actions for page 1" Button
+    t =   119.27s         Find the "Actions for page 1" Button
+    t =   119.91s     Wait for com.example.inkfold to idle
+    t =   120.55s Waiting 10.0s for "Add notes page after" Button to exist
+    t =   121.59s     Checking `Expect predicate `existsNoRetry == 1` for object "Add notes page after" Button`
+    t =   121.60s         Checking existence of `"Add notes page after" Button`
+    t =   122.92s Waiting 10.0s for "Add notes page after" Button to exist
+    t =   123.93s     Checking `Expect predicate `existsNoRetry == 1` for object "Add notes page after" Button`
+    t =   123.93s         Checking existence of `"Add notes page after" Button`
+    t =   124.40s Find the "Add notes page after" Button
+    t =   125.14s Tap "rectangle.split.1x2" Button
+    t =   125.14s     Wait for com.example.inkfold to idle
+    t =   125.14s     Find the "rectangle.split.1x2" Button
+    t =   125.64s     Check for interrupting elements affecting "rectangle.split.1x2" Button
+    t =   125.77s         Wait for com.apple.springboard to idle
+    t =   125.81s     Synthesize event
+    t =   126.10s     Wait for com.example.inkfold to idle
+    t =   126.78s Waiting 15.0s for "Page 3" StaticText to exist
+    t =   127.79s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 3" StaticText`
+    t =   127.80s         Checking existence of `"Page 3" StaticText`
+    t =   128.24s Find the Target Application 'com.example.inkfold'
+    t =   128.69s Added attachment named '06-pages'
+    t =   130.70s Waiting 10.0s for "Done" Button to exist
+    t =   131.71s     Checking `Expect predicate `existsNoRetry == 1` for object "Done" Button`
+    t =   131.71s         Checking existence of `"Done" Button`
+    t =   131.85s Find the "Done" Button
+    t =   131.96s Tap "Done" Button[0.50, 0.50]
+    t =   131.96s     Wait for com.example.inkfold to idle
+    t =   131.97s     Find the "Done" Button
+    t =   132.08s     Check for interrupting elements affecting "Done" Button
+    t =   132.22s         Wait for com.apple.springboard to idle
+    t =   132.26s     Synthesize event
+    t =   132.28s         Find the "Done" Button
+    t =   132.35s         Find the "Done" Button
+    t =   132.41s         Find the "Done" Button
+    t =   132.79s     Wait for com.example.inkfold to idle
+PREVIEW-MARK go-to-notes-page 1797069789.635919
+    t =   134.25s Waiting 10.0s for "Go to page" Button to exist
+    t =   135.30s     Checking `Expect predicate `existsNoRetry == 1` for object "Go to page" Button`
+    t =   135.31s         Checking existence of `"Go to page" Button`
+    t =   135.68s Find the "Go to page" Button
+    t =   136.16s Tap "Go to page" Button
+    t =   136.16s     Wait for com.example.inkfold to idle
+    t =   136.16s     Find the "Go to page" Button
+    t =   136.53s     Check for interrupting elements affecting "Go to page" Button
+    t =   136.59s         Wait for com.apple.springboard to idle
+    t =   136.63s     Synthesize event
+    t =   136.95s     Wait for com.example.inkfold to idle
+    t =   136.96s Waiting 10.0s for TextField (First Match) to exist
+    t =   137.97s     Checking `Expect predicate `existsNoRetry == 1` for object TextField (First Match)`
+    t =   137.97s         Checking existence of `TextField (First Match)`
+    t =   138.25s Tap TextField (First Match)
+    t =   138.25s     Wait for com.example.inkfold to idle
+    t =   138.25s     Find the TextField (First Match)
+    t =   138.46s     Check for interrupting elements affecting "Page number, 1 to 3" TextField
+    t =   138.55s         Wait for com.apple.springboard to idle
+    t =   138.59s     Synthesize event
+    t =   138.89s     Wait for com.example.inkfold to idle
+    t =   141.86s Type '2' into "Page number, 1 to 3" TextField
+    t =   141.86s     Wait for com.example.inkfold to idle
+    t =   143.00s     Find the "Page number, 1 to 3" TextField
+    t =   144.37s     Check for interrupting elements affecting "Page number, 1 to 3" TextField
+    t =   144.50s         Wait for com.apple.springboard to idle
+    t =   144.55s     Synthesize event
+    t =   144.78s     Wait for com.example.inkfold to idle
+    t =   144.79s Waiting 10.0s for "Go" Button to exist
+    t =   145.82s     Checking `Expect predicate `existsNoRetry == 1` for object "Go" Button`
+    t =   145.82s         Checking existence of `"Go" Button`
+    t =   146.20s Find the "Go" Button
+    t =   146.80s Tap "Go" Button
+    t =   146.80s     Wait for com.example.inkfold to idle
+    t =   146.81s     Find the "Go" Button
+    t =   147.18s     Check for interrupting elements affecting "Go" Button
+    t =   147.29s         Wait for com.apple.springboard to idle
+    t =   147.33s     Synthesize event
+    t =   147.77s     Wait for com.example.inkfold to idle
+PREVIEW-MARK finger-on 1797069804.771603
+    t =   149.39s Waiting 10.0s for "More" Button to exist
+    t =   150.43s     Checking `Expect predicate `existsNoRetry == 1` for object "More" Button`
+    t =   150.43s         Checking existence of `"More" Button`
+    t =   151.21s Find the "More" Button
+    t =   151.83s Tap "More" Button[0.50, 0.50]
+    t =   151.83s     Wait for com.example.inkfold to idle
+    t =   151.83s     Find the "More" Button
+    t =   152.51s     Check for interrupting elements affecting "More" Button
+    t =   152.58s         Wait for com.apple.springboard to idle
+    t =   152.61s     Synthesize event
+    t =   152.61s         Find the "More" Button
+    t =   152.90s         Find the "More" Button
+    t =   153.19s         Find the "More" Button
+    t =   153.75s     Wait for com.example.inkfold to idle
+    t =   154.37s Checking existence of `"Draw with finger" Switch`
+    t =   155.48s Waiting 10.0s for "Draw with finger" Button to exist
+    t =   156.52s     Checking `Expect predicate `existsNoRetry == 1` for object "Draw with finger" Button`
+    t =   156.52s         Checking existence of `"Draw with finger" Button`
+    t =   156.86s Find the "Draw with finger" Button
+    t =   157.20s Tap "Draw with finger" Button
+    t =   157.20s     Wait for com.example.inkfold to idle
+    t =   157.20s     Find the "Draw with finger" Button
+    t =   157.61s     Check for interrupting elements affecting "Draw with finger" Button
+    t =   157.75s         Wait for com.apple.springboard to idle
+    t =   157.82s     Synthesize event
+    t =   158.18s     Wait for com.example.inkfold to idle
+    t =   158.60s Checking existence of `"Draw with finger" Button`
+    t =   160.17s Checking existence of `"Draw with finger" Switch`
+    t =   161.14s Waiting 10.0s for "Pen" Button to exist
+    t =   162.16s     Checking `Expect predicate `existsNoRetry == 1` for object "Pen" Button`
+    t =   162.16s         Checking existence of `"Pen" Button`
+    t =   162.91s Find the "Pen" Button
+    t =   163.43s Tap "pencil.tip" Button
+    t =   163.43s     Wait for com.example.inkfold to idle
+    t =   163.44s     Find the "pencil.tip" Button
+    t =   163.84s     Check for interrupting elements affecting "pencil.tip" Button
+    t =   163.93s         Wait for com.apple.springboard to idle
+    t =   163.98s     Synthesize event
+    t =   164.28s     Wait for com.example.inkfold to idle
+PREVIEW-MARK sketch 1797069820.277123
+    t =   164.90s Press Window (First Match)[0.18, 0.30] for 0.1 seconds, then drag to Window (First Match)[0.31, 0.30] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =   164.90s     Wait for com.example.inkfold to idle
+    t =   164.90s     Find the Window (First Match)
+    t =   164.93s     Check for interrupting elements affecting Window
+    t =   165.05s         Wait for com.apple.springboard to idle
+    t =   165.09s     Synthesize event
+    t =   165.10s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   165.12s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   165.13s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   165.15s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   165.18s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   165.67s     Wait for com.example.inkfold to idle
+    t =   165.75s Press Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.31, 0.30] for 0.1 seconds, then drag to Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.31, 0.40] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =   165.75s     Wait for com.example.inkfold to idle
+    t =   165.76s     Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   165.90s     Check for interrupting elements affecting Window
+    t =   166.03s         Wait for com.apple.springboard to idle
+    t =   166.09s     Synthesize event
+    t =   166.10s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   166.12s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   166.16s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   166.19s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   166.22s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   166.66s     Wait for com.example.inkfold to idle
+    t =   166.71s Press Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.31, 0.40] for 0.1 seconds, then drag to Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.18, 0.40] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =   166.71s     Wait for com.example.inkfold to idle
+    t =   166.72s     Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   166.78s     Check for interrupting elements affecting Window
+    t =   166.91s         Wait for com.apple.springboard to idle
+    t =   166.96s     Synthesize event
+    t =   166.96s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   166.99s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   167.01s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   167.03s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   167.06s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   167.59s     Wait for com.example.inkfold to idle
+    t =   167.66s Press Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.18, 0.40] for 0.1 seconds, then drag to Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.18, 0.30] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =   167.66s     Wait for com.example.inkfold to idle
+    t =   167.67s     Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   167.69s     Check for interrupting elements affecting Window
+    t =   167.84s         Wait for com.apple.springboard to idle
+    t =   167.90s     Synthesize event
+    t =   167.90s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   167.94s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   167.98s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   168.02s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   168.04s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   168.45s     Wait for com.example.inkfold to idle
+    t =   168.46s Press Window (First Match)[0.40, 0.30] for 0.1 seconds, then drag to Window (First Match)[0.53, 0.30] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =   168.46s     Wait for com.example.inkfold to idle
+    t =   168.46s     Find the Window (First Match)
+    t =   168.47s     Check for interrupting elements affecting Window
+    t =   168.65s         Wait for com.apple.springboard to idle
+    t =   168.72s     Synthesize event
+    t =   168.72s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   168.75s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   168.80s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   168.83s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   168.85s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   169.36s     Wait for com.example.inkfold to idle
+    t =   169.41s Press Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.53, 0.30] for 0.1 seconds, then drag to Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.53, 0.40] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =   169.41s     Wait for com.example.inkfold to idle
+    t =   169.41s     Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   169.43s     Check for interrupting elements affecting Window
+    t =   169.54s         Wait for com.apple.springboard to idle
+    t =   169.58s     Synthesize event
+    t =   169.59s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   169.61s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   169.63s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   169.65s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   169.68s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   170.09s     Wait for com.example.inkfold to idle
+    t =   170.12s Press Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.53, 0.40] for 0.1 seconds, then drag to Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.40, 0.40] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =   170.12s     Wait for com.example.inkfold to idle
+    t =   170.12s     Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   170.17s     Check for interrupting elements affecting Window
+    t =   170.28s         Wait for com.apple.springboard to idle
+    t =   170.31s     Synthesize event
+    t =   170.31s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   170.33s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   170.35s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   170.37s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   170.38s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   170.88s     Wait for com.example.inkfold to idle
+    t =   170.89s Press Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.40, 0.40] for 0.1 seconds, then drag to Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.40, 0.30] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =   170.89s     Wait for com.example.inkfold to idle
+    t =   170.90s     Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   170.92s     Check for interrupting elements affecting Window
+    t =   171.01s         Wait for com.apple.springboard to idle
+    t =   171.03s     Synthesize event
+    t =   171.04s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   171.06s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   171.07s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   171.08s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   171.10s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   171.51s     Wait for com.example.inkfold to idle
+    t =   171.52s Press Window (First Match)[0.62, 0.30] for 0.1 seconds, then drag to Window (First Match)[0.75, 0.30] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =   171.52s     Wait for com.example.inkfold to idle
+    t =   171.52s     Find the Window (First Match)
+    t =   171.54s     Check for interrupting elements affecting Window
+    t =   171.65s         Wait for com.apple.springboard to idle
+    t =   171.69s     Synthesize event
+    t =   171.69s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   171.71s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   171.73s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   171.74s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   171.76s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   172.27s     Wait for com.example.inkfold to idle
+    t =   172.29s Press Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.75, 0.30] for 0.1 seconds, then drag to Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.75, 0.40] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =   172.29s     Wait for com.example.inkfold to idle
+    t =   172.29s     Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   172.31s     Check for interrupting elements affecting Window
+    t =   172.40s         Wait for com.apple.springboard to idle
+    t =   172.43s     Synthesize event
+    t =   172.43s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   172.47s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   172.51s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   172.62s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   172.68s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   173.12s     Wait for com.example.inkfold to idle
+    t =   173.15s Press Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.75, 0.40] for 0.1 seconds, then drag to Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.62, 0.40] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =   173.15s     Wait for com.example.inkfold to idle
+    t =   173.16s     Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   173.18s     Check for interrupting elements affecting Window
+    t =   173.29s         Wait for com.apple.springboard to idle
+    t =   173.33s     Synthesize event
+    t =   173.33s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   173.35s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   173.38s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   173.39s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   173.42s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   173.92s     Wait for com.example.inkfold to idle
+    t =   173.94s Press Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.62, 0.40] for 0.1 seconds, then drag to Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.62, 0.30] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =   173.94s     Wait for com.example.inkfold to idle
+    t =   173.95s     Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   173.98s     Check for interrupting elements affecting Window
+    t =   174.11s         Wait for com.apple.springboard to idle
+    t =   174.14s     Synthesize event
+    t =   174.14s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   174.15s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   174.17s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   174.18s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   174.19s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   174.59s     Wait for com.example.inkfold to idle
+    t =   174.60s Press Window (First Match)[0.32, 0.35] for 0.1 seconds, then drag to Window (First Match)[0.39, 0.35] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =   174.60s     Wait for com.example.inkfold to idle
+    t =   174.61s     Find the Window (First Match)
+    t =   174.61s     Check for interrupting elements affecting Window
+    t =   174.68s         Wait for com.apple.springboard to idle
+    t =   174.71s     Synthesize event
+    t =   174.71s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   174.73s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   174.76s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   174.77s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   174.78s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   175.19s     Wait for com.example.inkfold to idle
+    t =   175.19s Press Window (First Match)[0.37, 0.33] for 0.1 seconds, then drag to Window (First Match)[0.39, 0.35] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =   175.19s     Wait for com.example.inkfold to idle
+    t =   175.20s     Find the Window (First Match)
+    t =   175.21s     Check for interrupting elements affecting Window
+    t =   175.28s         Wait for com.apple.springboard to idle
+    t =   175.30s     Synthesize event
+    t =   175.31s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   175.32s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   175.33s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   175.35s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   175.36s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   175.71s     Wait for com.example.inkfold to idle
+    t =   175.71s Press Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.39, 0.35] for 0.1 seconds, then drag to Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.37, 0.37] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =   175.71s     Wait for com.example.inkfold to idle
+    t =   175.72s     Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   175.73s     Check for interrupting elements affecting Window
+    t =   175.80s         Wait for com.apple.springboard to idle
+    t =   175.84s     Synthesize event
+    t =   175.84s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   175.86s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   175.88s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   175.90s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   175.91s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   176.25s     Wait for com.example.inkfold to idle
+    t =   176.25s Press Window (First Match)[0.54, 0.35] for 0.1 seconds, then drag to Window (First Match)[0.61, 0.35] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =   176.25s     Wait for com.example.inkfold to idle
+    t =   176.26s     Find the Window (First Match)
+    t =   176.26s     Check for interrupting elements affecting Window
+    t =   176.33s         Wait for com.apple.springboard to idle
+    t =   176.35s     Synthesize event
+    t =   176.35s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   176.36s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   176.37s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   176.38s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   176.41s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   176.82s     Wait for com.example.inkfold to idle
+    t =   176.83s Press Window (First Match)[0.59, 0.33] for 0.1 seconds, then drag to Window (First Match)[0.61, 0.35] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =   176.83s     Wait for com.example.inkfold to idle
+    t =   176.87s     Find the Window (First Match)
+    t =   176.88s     Check for interrupting elements affecting Window
+    t =   176.95s         Wait for com.apple.springboard to idle
+    t =   176.98s     Synthesize event
+    t =   176.98s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   176.99s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   177.01s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   177.03s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   177.04s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   177.39s     Wait for com.example.inkfold to idle
+    t =   177.39s Press Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.61, 0.35] for 0.1 seconds, then drag to Window at {{0.0, 0.0}, {1376.0, 1032.0}}[0.59, 0.37] with velocity of 900.00 pixels per second, and then hold for 0.0 seconds 
+    t =   177.39s     Wait for com.example.inkfold to idle
+    t =   177.40s     Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   177.40s     Check for interrupting elements affecting Window
+    t =   177.47s         Wait for com.apple.springboard to idle
+    t =   177.52s     Synthesize event
+    t =   177.52s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   177.53s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   177.54s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   177.55s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   177.57s         Find the Window at {{0.0, 0.0}, {1376.0, 1032.0}}
+    t =   177.92s     Wait for com.example.inkfold to idle
+    t =   177.93s Find the Target Application 'com.example.inkfold'
+    t =   178.39s Added attachment named '07-sketch'
+PREVIEW-MARK library 1797069836.283187
+    t =   180.90s Waiting 15.0s for "Saved" StaticText to exist
+    t =   181.95s     Checking `Expect predicate `existsNoRetry == 1` for object "Saved" StaticText`
+    t =   181.96s         Checking existence of `"Saved" StaticText`
+    t =   182.31s Waiting 10.0s for "Done" Button to exist
+    t =   183.31s     Checking `Expect predicate `existsNoRetry == 1` for object "Done" Button`
+    t =   183.31s         Checking existence of `"Done" Button`
+    t =   183.39s Find the "Done" Button
+    t =   183.48s Tap "Done" Button
+    t =   183.48s     Wait for com.example.inkfold to idle
+    t =   183.49s     Find the "Done" Button
+    t =   183.56s     Check for interrupting elements affecting "Done" Button
+    t =   183.63s         Wait for com.apple.springboard to idle
+    t =   183.66s     Synthesize event
+    t =   183.97s     Wait for com.example.inkfold to idle
+    t =   185.21s Find the Target Application 'com.example.inkfold'
+    t =   185.58s Added attachment named '08-library'
+    t =   185.59s Requesting snapshot of accessibility hierarchy for app with pid 8953
+    t =   185.75s Requesting snapshot of accessibility hierarchy for app with pid 8953
+PREVIEW-LIBRARY
+Optional(Attributes: Application, 0x1036655e0, pid: 8953, label: 'Inkfold'
+Element subtree:
+ →Application, 0x1036655e0, pid: 8953, label: 'Inkfold'
+    Window (Main), 0x1034786d0, {{0.0, 0.0}, {1376.0, 1032.0}}
+      Other, 0x1034b0ed0, {{0.0, 0.0}, {1376.0, 1032.0}}
+        Other, 0x1034b3c30, {{0.0, 0.0}, {1376.0, 1032.0}}
+          Other, 0x103476dc0, {{0.0, 0.0}, {1376.0, 1032.0}}
+            Other, 0x10343a2e0, {{0.0, 0.0}, {1376.0, 1032.0}}
+              Other, 0x1034b2bb0, {{0.0, 0.0}, {1376.0, 1032.0}}
+                Other, 0x1034b2370, {{0.0, 0.0}, {1376.0, 1032.0}}
+                  NavigationBar, 0x1034b1710, {{0.0, 32.0}, {1376.0, 102.0}}, identifier: 'Inkfold'
+                    Button, 0x1034790c0, {{12.0, 35.0}, {50.0, 44.0}}, label: 'Research'
+                    Button, 0x103481bc0, {{1063.5, 35.0}, {44.5, 44.0}}, label: 'Open PDF'
+                    SearchField, 0x1034a4fb0, {{1116.0, 39.0}, {240.0, 36.0}}, label: 'Search file names', placeholderValue: 'Search file names'
+                      Image, 0x1034b12f0, {{1122.0, 47.5}, {20.5, 18.5}}, identifier: 'magnifyingglass', label: 'Search'
+                    StaticText, 0x1034b1b30, {{20.0, 85.5}, {108.5, 41.0}}, label: 'Inkfold'
+                  Other, 0x1034b3810, {{0.0, 0.0}, {1376.0, 1032.0}}
+                    Other, 0x103478a80, {{0.0, 0.0}, {1376.0, 1032.0}}
+                      Other, 0x1034b2790, {{0.0, 0.0}, {1376.0, 1032.0}}
+                        Other, 0x103492620, {{0.0, 0.0}, {1376.0, 1032.0}}
+                          CollectionView, 0x1034b33f0, {{0.0, 0.0}, {1376.0, 1032.0}}
+                            Other, 0x1034b2fd0, {{-20.0, -1930.0}, {1416.0, 2180.5}}
+                            Cell, 0x103491540, {{20.0, 134.0}, {1336.0, 39.0}}
+                              Other, 0x1034b1f50, {{20.0, 134.0}, {1336.0, 39.0}}
+                              Other, 0x1034794e0, {{20.0, 134.0}, {1336.0, 39.0}}
+                                Other, 0x1034c69d0, {{20.0, 134.0}, {1336.0, 39.0}}
+                                  Other, 0x1034c6af0, {{20.0, 134.0}, {1336.0, 39.0}}
+                                    StaticText, 0x1034c6c10, {{20.0, 134.0}, {1336.0, 39.0}}, label: 'CONTINUE WHERE YOU LEFT OFF'
+                            Cell, 0x1034c6d30, {{20.0, 173.0}, {1336.0, 60.0}}
+                              Other, 0x1034c6e50, {{20.0, 173.0}, {1336.0, 60.0}}
+                                Other, 0x1034c6f70, {{20.0, 173.0}, {1336.0, 60.0}}
+                              Other, 0x1034c7090, {{20.0, 173.0}, {1336.0, 60.0}}
+                                Other, 0x1034c71b0, {{20.0, 173.0}, {1336.0, 60.0}}
+                                  Other, 0x1034c72d0, {{20.0, 173.0}, {1336.0, 60.0}}
+                                    Button, 0x1034c73f0, {{20.0, 173.0}, {1336.0, 60.0}}, label: 'Operations Strategy - Week 3.pdf, This device · 2 minutes ago · Page 2 of 3'
+                                      Image, 0x1034c7510, {{42.5, 191.5}, {18.5, 23.5}}, identifier: 'doc.richtext', label: 'Rich Text Document'
+                                      StaticText, 0x1034c7630, {{77.5, 184.0}, {256.5, 20.5}}, label: 'Operations Strategy - Week 3.pdf'
+                                      StaticText, 0x1034c7750, {{77.5, 207.5}, {229.5, 14.5}}, label: 'This device · 2 minutes ago · Page 2 of 3'
+                            Other, 0x1034c7870, {{-20.0, 250.5}, {1416.0, 2183.0}}
+                            Cell, 0x1034c7990, {{20.0, 250.5}, {1336.0, 39.0}}
+                              Other, 0x1034c7ab0, {{20.0, 250.5}, {1336.0, 39.0}}
+                              Other, 0x1034c7bd0, {{20.0, 250.5}, {1336.0, 39.0}}
+                                Other, 0x1034c7cf0, {{20.0, 250.5}, {1336.0, 39.0}}
+                                  Other, 0x1034c7e10, {{20.0, 250.5}, {1336.0, 39.0}}
+                                    StaticText, 0x1034c7f30, {{20.0, 250.5}, {1336.0, 39.0}}, label: 'RECENT'
+                            Cell, 0x1035e99a0, {{20.0, 289.5}, {1336.0, 60.0}}
+                              Other, 0x1035d1520, {{20.0, 289.5}, {1336.0, 60.0}}
+                                Other, 0x1035d4700, {{20.0, 289.5}, {1336.0, 60.0}}
+                              Other, 0x1035bdd70, {{20.0, 289.5}, {1336.0, 60.0}}
+                                Other, 0x1035d4b20, {{20.0, 289.5}, {1336.0, 60.0}}
+                                  Other, 0x1035e9dc0, {{20.0, 289.5}, {1336.0, 60.0}}
+                                    Button, 0x1035e9ee0, {{20.0, 289.5}, {1336.0, 60.0}}, label: 'Operations Strategy - Week 3.pdf, This device · 2 minutes ago · Page 2 of 3'
+                                      Image, 0x1035ea000, {{42.5, 308.0}, {18.5, 23.5}}, identifier: 'doc.richtext', label: 'Rich Text Document'
+                                      StaticText, 0x1035ea120, {{77.5, 300.5}, {256.5, 20.5}}, label: 'Operations Strategy - Week 3.pdf'
+                                      StaticText, 0x1035ea240, {{77.5, 324.0}, {229.5, 14.5}}, label: 'This device · 2 minutes ago · Page 2 of 3'
+                            Other, 0x103660cb0, {{1343.0, 82.0}, {30.0, 926.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                              Other, 0x103659410, {{1370.0, 722.5}, {3.0, 282.5}}
+                            Other, 0x103653690, {{1343.0, 82.0}, {30.0, 926.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                              Other, 0x10365ff10, {{1370.0, 722.5}, {3.0, 282.5}}
+    Window, 0x103656720, {{0.0, 0.0}, {1376.0, 1032.0}}
+      Other, 0x1036559b0, {{0.0, 0.0}, {1376.0, 1032.0}}
+        Other, 0x103656060, {{0.0, 0.0}, {1376.0, 1032.0}}
+Path to element:
+ →Application, 0x1036655e0, pid: 8953, label: 'Inkfold'
+Query chain:
+ →Find: Target Application 'com.example.inkfold'
+  Output: {
+    Application, 0x10365c7f0, pid: 8953, label: 'Inkfold'
+  }
+)
+PREVIEW-MARK end 1797069844.1860151
+    t =   188.80s Tear Down
+Test Case '-[InkfoldUITests.AppPreviewRecording testRecordAppPreview]' passed (189.323 seconds).
+Test Suite 'AppPreviewRecording' passed at 2026-12-12 10:04:04.711.
+	 Executed 1 test, with 0 failures (0 unexpected) in 189.323 (189.325) seconds
+Test Suite 'InkfoldUITests.xctest' passed at 2026-12-12 10:04:04.713.
+	 Executed 1 test, with 0 failures (0 unexpected) in 189.323 (189.327) seconds
+Test Suite 'Selected tests' passed at 2026-12-12 10:04:04.713.
+	 Executed 1 test, with 0 failures (0 unexpected) in 189.323 (189.328) seconds
+2026-12-12 10:04:06.967 xcodebuild[5518:22092] [MT] IDETestOperationsObserverDebug: 235.970 elapsed -- Testing started completed.
+2026-12-12 10:04:06.967 xcodebuild[5518:22092] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-12 10:04:06.967 xcodebuild[5518:22092] [MT] IDETestOperationsObserverDebug: 235.970 sec, +235.970 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/inkfold/inkfold/out/Preview.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
