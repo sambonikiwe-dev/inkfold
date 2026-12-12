@@ -18,7 +18,9 @@
 		</dict>
 	</array>
 	<key>GADApplicationIdentifier</key>
-	<string>ca-app-pub-3940256099942544~1458002511</string>
+	<string>$(INKFOLD_ADMOB_APP_ID)</string>
+	<key>InkfoldBannerUnitID</key>
+	<string>$(INKFOLD_ADMOB_BANNER_ID)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

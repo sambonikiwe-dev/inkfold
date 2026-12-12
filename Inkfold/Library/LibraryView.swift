@@ -8,6 +8,7 @@ struct LibraryView: View {
     var openingRecordID: UUID?
 
     @StateObject private var model = LibraryModel()
+    @ObservedObject private var ads = AdsController.shared
     @State private var query = ""
     @State private var showsImporter = false
     @State private var showsResearch = false
@@ -55,8 +56,8 @@ struct LibraryView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if showsAd {
-                    LibraryAdBanner()
+                if AdPolicy.allowsBanner(on: .library), ads.showsLibraryBanner(libraryIsEmpty: model.index.records.isEmpty) {
+                    LibraryAdBanner(ads: ads)
                 }
             }
             .searchable(text: $query, prompt: "Search file names")
@@ -118,20 +119,12 @@ struct LibraryView: View {
             model.open(url: url)
         }
         .task {
+            ads.start()
             if let openingRecordID {
                 model.open(recordID: openingRecordID)
             }
             openSampleForScreenTests()
         }
-    }
-
-    private var showsAd: Bool {
-        AdPolicy.showsBanner(
-            at: .libraryBanner,
-            adsEnabled: Ads.isEnabled,
-            libraryIsEmpty: model.index.records.isEmpty,
-            launchCount: Ads.launchCount
-        )
     }
 
     private func openSampleForScreenTests() {

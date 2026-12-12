@@ -3,7 +3,7 @@ import SwiftUI
 @main
 struct InkfoldApp: App {
     init() {
-        Ads.appDidLaunch()
+        AdsController.recordLaunch()
     }
 
     var body: some Scene {

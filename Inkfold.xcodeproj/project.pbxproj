@@ -8,7 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		A1F000000000000000000010 /* InkfoldCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1F000000000000000000011 /* InkfoldCore */; };
-		A1F000000000000000000050 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = A1F000000000000000000051 /* GoogleMobileAds */; };
+		A1F00000000000000000004E /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = A1F00000000000000000004D /* GoogleMobileAds */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -60,7 +60,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1F000000000000000000010 /* InkfoldCore in Frameworks */,
-				A1F000000000000000000050 /* GoogleMobileAds in Frameworks */,
+				A1F00000000000000000004E /* GoogleMobileAds in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -132,7 +132,7 @@
 			name = Inkfold;
 			packageProductDependencies = (
 				A1F000000000000000000011 /* InkfoldCore */,
-				A1F000000000000000000051 /* GoogleMobileAds */,
+				A1F00000000000000000004D /* GoogleMobileAds */,
 			);
 			productName = Inkfold;
 			productReference = A1F000000000000000000001 /* Inkfold.app */;
@@ -218,7 +218,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				A1F000000000000000000013 /* XCLocalSwiftPackageReference "Packages/InkfoldCore" */,
-				A1F000000000000000000052 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
+				A1F00000000000000000004C /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A1F000000000000000000005 /* Products */;
@@ -368,6 +368,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
+				OTHER_LDFLAGS = "-ObjC";
 				INFOPLIST_KEY_CFBundleDisplayName = Inkfold;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;
@@ -403,6 +404,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
+				OTHER_LDFLAGS = "-ObjC";
 				INFOPLIST_KEY_CFBundleDisplayName = Inkfold;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;
@@ -554,7 +556,7 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		A1F000000000000000000052 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */ = {
+		A1F00000000000000000004C /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads.git";
 			requirement = {
@@ -570,9 +572,9 @@
 			package = A1F000000000000000000013 /* XCLocalSwiftPackageReference "Packages/InkfoldCore" */;
 			productName = InkfoldCore;
 		};
-		A1F000000000000000000051 /* GoogleMobileAds */ = {
+		A1F00000000000000000004D /* GoogleMobileAds */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = A1F000000000000000000052 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */;
+			package = A1F00000000000000000004C /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */;
 			productName = GoogleMobileAds;
 		};
 /* End XCSwiftPackageProductDependency section */

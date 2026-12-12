@@ -2,3 +2,8 @@
 // account exists, or change these two lines by hand.
 INKFOLD_BUNDLE_ID = com.example.inkfold
 INKFOLD_TEAM_ID =
+
+// AdMob IDs. These are Google's public test IDs, which only ever show test ads.
+// Run scripts/set-ad-ids.sh with the real IDs once the AdMob account exists.
+INKFOLD_ADMOB_APP_ID = ca-app-pub-3940256099942544~1458791347
+INKFOLD_ADMOB_BANNER_ID = ca-app-pub-3940256099942544/2435281174
