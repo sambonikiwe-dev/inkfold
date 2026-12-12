@@ -4,6 +4,7 @@ import UIKit
 /// A two-page sample PDF that screen tests open with the `-InkfoldUITestSample` launch argument.
 enum UITestFixture {
     static let launchArgument = "-InkfoldUITestSample"
+    static let adPlaceholderArgument = "-InkfoldAdPlaceholder"
 
     static var isRequested: Bool {
         ProcessInfo.processInfo.arguments.contains(launchArgument)

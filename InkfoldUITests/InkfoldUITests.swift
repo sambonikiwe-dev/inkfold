@@ -7,6 +7,7 @@ final class InkfoldUITests: XCTestCase {
 
     private func launch(withSample: Bool, extraArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchArguments.append("-InkfoldAdPlaceholder")
         if withSample {
             app.launchArguments.append("-InkfoldUITestSample")
         }
@@ -79,6 +80,20 @@ final class InkfoldUITests: XCTestCase {
         let insertAfter = app.buttons.matching(NSPredicate(format: "label ENDSWITH 'page after'")).firstMatch
         choose(insertAfter)
         XCTAssertTrue(app.staticTexts["Page 3"].waitForExistence(timeout: 10))
+    }
+
+    func testLibraryShowsOneBannerAlongTheBottom() {
+        let app = launch(withSample: false)
+        let banner = app.descendants(matching: .any).matching(identifier: "Ad banner")
+        XCTAssertTrue(banner.firstMatch.waitForExistence(timeout: 15), "No banner in the Library. Screen:\n\(app.debugDescription)")
+        XCTAssertEqual(banner.count, 1)
+        XCTAssertGreaterThan(banner.firstMatch.frame.minY, app.windows.firstMatch.frame.midY, "The banner isn't along the bottom")
+    }
+
+    func testTheWritingScreenHasNoAd() {
+        let app = openSample()
+        let banner = app.descendants(matching: .any).matching(identifier: "Ad banner").firstMatch
+        XCTAssertFalse(banner.exists && banner.isHittable, "An ad shows over the page being written on")
     }
 
     func testNotesPageAfterAddsAPageAndSplitIsHidden() {

@@ -8,6 +8,7 @@ struct LibraryView: View {
     var openingRecordID: UUID?
 
     @StateObject private var model = LibraryModel()
+    @ObservedObject private var ads = AdsController.shared
     @State private var query = ""
     @State private var showsImporter = false
     @State private var showsResearch = false
@@ -52,6 +53,11 @@ struct LibraryView: View {
                         Button("Open PDF") { showsImporter = true }
                             .buttonStyle(.borderedProminent)
                     }
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if AdPolicy.allowsBanner(on: .library) {
+                    LibraryAdBanner(ads: ads)
                 }
             }
             .searchable(text: $query, prompt: "Search file names")
@@ -113,6 +119,7 @@ struct LibraryView: View {
             model.open(url: url)
         }
         .task {
+            ads.start()
             if let openingRecordID {
                 model.open(recordID: openingRecordID)
             }
