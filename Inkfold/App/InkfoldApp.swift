@@ -2,6 +2,10 @@ import SwiftUI
 
 @main
 struct InkfoldApp: App {
+    init() {
+        Ads.appDidLaunch()
+    }
+
     var body: some Scene {
         WindowGroup {
             LibraryView()

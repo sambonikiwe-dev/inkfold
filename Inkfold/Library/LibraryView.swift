@@ -54,6 +54,11 @@ struct LibraryView: View {
                     }
                 }
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if showsAd {
+                    LibraryAdBanner()
+                }
+            }
             .searchable(text: $query, prompt: "Search file names")
             .navigationTitle("Inkfold")
             .toolbar {
@@ -118,6 +123,15 @@ struct LibraryView: View {
             }
             openSampleForScreenTests()
         }
+    }
+
+    private var showsAd: Bool {
+        AdPolicy.showsBanner(
+            at: .libraryBanner,
+            adsEnabled: Ads.isEnabled,
+            libraryIsEmpty: model.index.records.isEmpty,
+            launchCount: Ads.launchCount
+        )
     }
 
     private func openSampleForScreenTests() {
@@ -216,7 +230,7 @@ struct LibraryView: View {
     }
 
     private func details(for record: DocumentRecord) -> String {
-        var parts = [record.source.label, record.lastOpened.formatted(.relative(presentation: .named))]
+        var parts = [FileSource.listLabel(for: record, appContainerPath: NSHomeDirectory()), record.lastOpened.formatted(.relative(presentation: .named))]
         if let progress = record.progressText {
             parts.append(progress)
         }

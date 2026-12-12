@@ -47,6 +47,15 @@ public enum FileSource: String, Codable, CaseIterable {
         return inside.contains("/inbox/") || inside.contains("-inbox/") || inside.hasPrefix("/tmp/")
     }
 
+    /// The source a Library row shows. A local copy says so, because its notes
+    /// haven't reached the provider it came from.
+    public static func listLabel(for record: DocumentRecord, appContainerPath: String) -> String {
+        if isLocalCopy(path: record.pathKey, appContainerPath: appContainerPath) {
+            return "This iPad (copy)"
+        }
+        return record.source.label
+    }
+
     private static func withoutPrivatePrefix(_ path: String) -> String {
         path.hasPrefix("/private/") ? String(path.dropFirst("/private".count)) : path
     }
