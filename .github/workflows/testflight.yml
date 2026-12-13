@@ -6,6 +6,10 @@ on:
       build_number:
         description: Build number (must go up with each upload)
         required: true
+      allow_test_ads:
+        description: Allow Google's test ad IDs (internal testing only, never submit this build)
+        type: boolean
+        default: false
 
 concurrency:
   group: testflight
@@ -72,7 +76,8 @@ jobs:
             INKFOLD_TEAM_ID="$TEAM_ID" \
             INKFOLD_BUNDLE_ID="$BUNDLE_ID" \
             CODE_SIGN_STYLE=Automatic \
-            CURRENT_PROJECT_VERSION="${{ inputs.build_number }}"
+            CURRENT_PROJECT_VERSION="${{ inputs.build_number }}" \
+            INKFOLD_ALLOW_TEST_ADS="${{ inputs.allow_test_ads && 'YES' || 'NO' }}"
 
       - name: Upload to TestFlight
         run: |

@@ -51,6 +51,27 @@ jobs:
             -resultBundlePath build/TestResults.xcresult \
             -quiet
 
+      - name: Release build refuses Google's test ad IDs
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p build
+          if xcodebuild build \
+            -project Inkfold.xcodeproj \
+            -scheme Inkfold \
+            -configuration Release \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/release \
+            CODE_SIGNING_ALLOWED=NO > build/release.log 2>&1; then
+            echo "::error::A Release build with Google's test ad IDs succeeded. It must fail."
+            exit 1
+          fi
+          if ! grep -q "Release builds can't ship Google's test AdMob IDs" build/release.log; then
+            tail -n 60 build/release.log
+            echo "::error::The Release build failed for another reason."
+            exit 1
+          fi
+          echo "The Release build stopped on the test ad IDs, as it should."
+
       - name: Show test failures
         if: ${{ failure() }}
         run: |
