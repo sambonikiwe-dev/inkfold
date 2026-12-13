@@ -86,7 +86,7 @@ struct LibraryView: View {
                                 Label("Ad privacy choices", systemImage: "hand.raised")
                             }
                         } label: {
-                            Label("More", systemImage: "ellipsis.circle")
+                            Label("Library options", systemImage: "ellipsis.circle")
                         }
                     }
                 }
