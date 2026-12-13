@@ -12,7 +12,7 @@ Inkfold itself collects nothing. It has no accounts and no analytics, and it doe
 
 Inkfold is free because it shows one banner ad along the bottom of the Library. Ads never appear on a page you are reading or writing on.
 
-The ads come from Google AdMob. To show and count an ad, Google receives information about your device and the ad, such as your IP address, device type, app version and whether you tapped the ad, under [Google's privacy policy](https://policies.google.com/privacy). Inkfold asks for non-personalised ads only, which means Google doesn't use your past activity to choose them, and Inkfold never asks for permission to track you across other apps. Where the law requires consent, such as in the European Union and the United Kingdom, Google's consent form appears before any ad loads, and you can say no. You can change your choice at any time with Ad privacy choices in the Library's More menu.
+The ads come from Google AdMob. To show and count an ad, Google receives information about your device and the ad, such as your IP address, device type, app version and whether you tapped the ad, under [Google's privacy policy](https://policies.google.com/privacy). Inkfold asks for non-personalised ads only, which means Google doesn't use your past activity to choose them, and Inkfold never asks for permission to track you across other apps. Where the law requires consent, such as in the European Union and the United Kingdom, Google's consent form appears before any ad loads, and you can say no. You can change your choice at any time with Ad privacy choices in the Library options menu (the … button).
 
 Your PDFs, markup, notes and research are never shared with Google or any ad network.
 
