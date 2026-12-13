@@ -16,7 +16,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tests:
+    uses: ./.github/workflows/ci.yml
+
   upload:
+    needs: tests
     runs-on: macos-15
     timeout-minutes: 45
     env:
@@ -69,6 +73,7 @@ jobs:
             -project Inkfold.xcodeproj -scheme Inkfold -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Inkfold.xcarchive" \
+            -onlyUsePackageVersionsFromResolvedFile \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" \
             -authenticationKeyID "$ASC_KEY_ID" \
