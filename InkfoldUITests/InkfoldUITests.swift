@@ -98,6 +98,12 @@ final class InkfoldUITests: XCTestCase {
         XCTAssertGreaterThan(banner.firstMatch.frame.minY, app.windows.firstMatch.frame.midY, "The banner isn't along the bottom")
     }
 
+    func testLibraryMenuOffersAdPrivacyChoices() {
+        let app = launch(withSample: false)
+        press(app.buttons["More"])
+        XCTAssertTrue(app.buttons["Ad privacy choices"].waitForExistence(timeout: 10), "No Ad privacy choices in the Library menu. Screen:\n\(app.debugDescription)")
+    }
+
     func testTheWritingScreenHasNoAd() {
         let app = openSample()
         let banner = app.descendants(matching: .any).matching(identifier: "Ad banner").firstMatch
