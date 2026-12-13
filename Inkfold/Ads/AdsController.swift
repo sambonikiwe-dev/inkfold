@@ -66,7 +66,7 @@ final class AdsController: ObservableObject {
     }
 
     /// Checks consent once per launch, and offers Google's consent form only at the
-    /// first Library visit that can carry a banner.
+    /// first Library visit that can carry a banner, never over an open document.
     func libraryAppeared(bannerEligible: Bool) {
         switch mode {
         case .off:
@@ -81,8 +81,8 @@ final class AdsController: ObservableObject {
                     Task { @MainActor in self?.consentInfoArrived() }
                 }
             }
+            wantsBanner = bannerEligible
             guard bannerEligible else { return }
-            wantsBanner = true
             applyConsent()
             if isConsentInfoReady {
                 offerConsentForm()

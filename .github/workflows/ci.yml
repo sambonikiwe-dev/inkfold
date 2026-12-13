@@ -61,7 +61,10 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/release \
-            CODE_SIGNING_ALLOWED=NO > build/release.log 2>&1; then
+            CODE_SIGNING_ALLOWED=NO \
+            INKFOLD_ADMOB_APP_ID=ca-app-pub-3940256099942544~1458791347 \
+            INKFOLD_ADMOB_BANNER_ID=ca-app-pub-3940256099942544/2435281174 \
+            INKFOLD_ALLOW_TEST_ADS=NO > build/release.log 2>&1; then
             echo "::error::A Release build with Google's test ad IDs succeeded. It must fail."
             exit 1
           fi

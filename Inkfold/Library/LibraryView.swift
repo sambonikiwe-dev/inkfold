@@ -128,24 +128,29 @@ struct LibraryView: View {
         } message: {
             Text(model.errorMessage ?? "")
         }
-        .onChange(of: model.index.records.isEmpty) {
-            ads.libraryAppeared(bannerEligible: bannerEligible)
+        .onChange(of: consentFormMayAppear) {
+            ads.libraryAppeared(bannerEligible: consentFormMayAppear)
         }
         .onOpenURL { url in
             model.open(url: url)
         }
         .task {
-            ads.libraryAppeared(bannerEligible: bannerEligible)
             if let openingRecordID {
                 model.open(recordID: openingRecordID)
             }
             openSampleForScreenTests()
+            ads.libraryAppeared(bannerEligible: consentFormMayAppear)
         }
     }
 
     /// True when this Library visit may show the banner, which is also when Google's consent form may appear.
     private var bannerEligible: Bool {
         AdPolicy.allowsBanner(on: .library) && ads.showsLibraryBanner(libraryIsEmpty: model.index.records.isEmpty)
+    }
+
+    /// The consent form waits until the Library itself is on screen, so it never covers a document.
+    private var consentFormMayAppear: Bool {
+        bannerEligible && model.openSession == nil && !model.isOpening
     }
 
     private func openSampleForScreenTests() {
