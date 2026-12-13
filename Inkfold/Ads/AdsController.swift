@@ -3,7 +3,8 @@ import InkfoldCore
 import SwiftUI
 import UserMessagingPlatform
 
-/// Asks for ad consent where the law needs it, then starts Google's ads SDK once for the whole app.
+/// Asks for ad consent where the law needs it, keeps a way back to that choice, and starts
+/// Google's ads SDK once for the whole app.
 @MainActor
 final class AdsController: ObservableObject {
     enum Mode: Equatable {
@@ -16,8 +17,13 @@ final class AdsController: ObservableObject {
     private static let launchCountKey = "launchCount"
 
     @Published private(set) var canShowAds = false
+    @Published private(set) var showsPrivacyOptions = false
     let mode: Mode
-    private var hasStarted = false
+    private var hasRequestedConsentInfo = false
+    private var isConsentInfoReady = false
+    private var wantsBanner = false
+    private var hasOfferedConsentForm = false
+    private var hasStartedSDK = false
 
     init(bundle: Bundle = .main, processInfo: ProcessInfo = .processInfo) {
         let configuration = AdConfiguration(
@@ -59,23 +65,36 @@ final class AdsController: ObservableObject {
         return nil
     }
 
-    func start() {
-        guard !hasStarted else { return }
-        hasStarted = true
+    /// Checks consent once per launch, and offers Google's consent form only at the
+    /// first Library visit that can carry a banner.
+    func libraryAppeared(bannerEligible: Bool) {
         switch mode {
         case .off:
             return
         case .placeholder:
             canShowAds = true
+            showsPrivacyOptions = true
         case .live:
-            startIfConsented()
-            ConsentInformation.shared.requestConsentInfoUpdate(with: RequestParameters()) { [weak self] _ in
-                Task { @MainActor in
-                    ConsentForm.loadAndPresentIfRequired(from: nil) { _ in
-                        Task { @MainActor in self?.startIfConsented() }
-                    }
+            if !hasRequestedConsentInfo {
+                hasRequestedConsentInfo = true
+                ConsentInformation.shared.requestConsentInfoUpdate(with: RequestParameters()) { [weak self] _ in
+                    Task { @MainActor in self?.consentInfoArrived() }
                 }
             }
+            guard bannerEligible else { return }
+            wantsBanner = true
+            applyConsent()
+            if isConsentInfoReady {
+                offerConsentForm()
+            }
+        }
+    }
+
+    /// Opens Google's form for changing ad consent, for people in regions that require it.
+    func presentPrivacyOptions() {
+        guard case .live = mode else { return }
+        ConsentForm.presentPrivacyOptionsForm(from: Self.topViewController()) { [weak self] _ in
+            Task { @MainActor in self?.applyConsent() }
         }
     }
 
@@ -88,9 +107,49 @@ final class AdsController: ObservableObject {
         return request
     }
 
-    private func startIfConsented() {
-        guard !canShowAds, ConsentInformation.shared.canRequestAds else { return }
-        MobileAds.shared.start(completionHandler: nil)
+    private func consentInfoArrived() {
+        isConsentInfoReady = true
+        refreshPrivacyOptions()
+        if wantsBanner {
+            offerConsentForm()
+        }
+    }
+
+    private func offerConsentForm() {
+        guard !hasOfferedConsentForm else { return }
+        hasOfferedConsentForm = true
+        ConsentForm.loadAndPresentIfRequired(from: Self.topViewController()) { [weak self] _ in
+            Task { @MainActor in self?.applyConsent() }
+        }
+    }
+
+    /// Starts the ads SDK once consent allows it, and takes the banner away if consent is withdrawn.
+    private func applyConsent() {
+        refreshPrivacyOptions()
+        guard ConsentInformation.shared.canRequestAds else {
+            canShowAds = false
+            return
+        }
+        if !hasStartedSDK {
+            hasStartedSDK = true
+            MobileAds.shared.start(completionHandler: nil)
+        }
         canShowAds = true
+    }
+
+    private func refreshPrivacyOptions() {
+        showsPrivacyOptions = ConsentInformation.shared.privacyOptionsRequirementStatus == .required
+    }
+
+    private static func topViewController() -> UIViewController? {
+        var controller = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)?
+            .rootViewController
+        while let presented = controller?.presentedViewController {
+            controller = presented
+        }
+        return controller
     }
 }

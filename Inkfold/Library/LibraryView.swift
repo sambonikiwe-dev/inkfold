@@ -56,7 +56,7 @@ struct LibraryView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if AdPolicy.allowsBanner(on: .library), ads.showsLibraryBanner(libraryIsEmpty: model.index.records.isEmpty) {
+                if bannerEligible {
                     LibraryAdBanner(ads: ads)
                 }
             }
@@ -75,6 +75,19 @@ struct LibraryView: View {
                         showsImporter = true
                     } label: {
                         Label("Open PDF", systemImage: "plus")
+                    }
+                }
+                if ads.showsPrivacyOptions {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button {
+                                ads.presentPrivacyOptions()
+                            } label: {
+                                Label("Ad privacy choices", systemImage: "hand.raised")
+                            }
+                        } label: {
+                            Label("More", systemImage: "ellipsis.circle")
+                        }
                     }
                 }
             }
@@ -115,16 +128,24 @@ struct LibraryView: View {
         } message: {
             Text(model.errorMessage ?? "")
         }
+        .onChange(of: model.index.records.isEmpty) {
+            ads.libraryAppeared(bannerEligible: bannerEligible)
+        }
         .onOpenURL { url in
             model.open(url: url)
         }
         .task {
-            ads.start()
+            ads.libraryAppeared(bannerEligible: bannerEligible)
             if let openingRecordID {
                 model.open(recordID: openingRecordID)
             }
             openSampleForScreenTests()
         }
+    }
+
+    /// True when this Library visit may show the banner, which is also when Google's consent form may appear.
+    private var bannerEligible: Bool {
+        AdPolicy.allowsBanner(on: .library) && ads.showsLibraryBanner(libraryIsEmpty: model.index.records.isEmpty)
     }
 
     private func openSampleForScreenTests() {
