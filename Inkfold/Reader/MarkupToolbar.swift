@@ -103,8 +103,28 @@ struct MarkupToolbar: View {
             return AnyView(textMarkupButtons)
         case .note:
             return AnyView(hint("Tap the page to add a note, or tap a note to edit it"))
-        case .pen, .highlighter, .underline:
+        case .highlighter:
+            return AnyView(highlighterControls)
+        case .pen, .underline:
             return nil
+        }
+    }
+
+    private var highlighterControls: some View {
+        HStack(spacing: 10) {
+            if session.lastHighlight != nil {
+                hint("Highlighted")
+                Button {
+                    session.tagLastHighlight()
+                } label: {
+                    Label("Add to a theme", systemImage: "tag")
+                        .font(.subheadline)
+                        .frame(minHeight: 32)
+                }
+                .buttonStyle(.borderedProminent)
+            } else {
+                hint("Draw down the margin beside a passage to highlight all of it")
+            }
         }
     }
 

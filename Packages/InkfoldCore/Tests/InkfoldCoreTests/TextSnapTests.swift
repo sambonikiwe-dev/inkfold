@@ -58,3 +58,28 @@ final class TextSnapTests: XCTestCase {
         XCTAssertEqual(ToolPalette.colourNames(for: .highlighter).count, ToolPalette.highlighterColours.count)
     }
 }
+
+final class PassageSnapTests: XCTestCase {
+    private let lines = [
+        CGRect(x: 72, y: 680, width: 400, height: 14),
+        CGRect(x: 72, y: 660, width: 400, height: 14),
+        CGRect(x: 72, y: 640, width: 400, height: 14),
+        CGRect(x: 72, y: 600, width: 400, height: 14)
+    ]
+
+    func testAMarginLineCoversTheLinesBesideIt() {
+        let margin = CGRect(x: 50, y: 636, width: 4, height: 60)
+        XCTAssertEqual(TextSnap.passageLines(in: lines, stroke: margin), [0, 1, 2])
+    }
+
+    func testADragFromFirstLineToLastCoversThemAll() {
+        let drag = CGRect(x: 90, y: 603, width: 300, height: 85)
+        XCTAssertEqual(TextSnap.passageLines(in: lines, stroke: drag), [0, 1, 2, 3])
+    }
+
+    func testFlatOrShortStrokesAreNotPassages() {
+        XCTAssertNil(TextSnap.passageLines(in: lines, stroke: CGRect(x: 72, y: 684, width: 200, height: 6)))
+        XCTAssertNil(TextSnap.passageLines(in: lines, stroke: CGRect(x: 50, y: 676, width: 4, height: 18)))
+        XCTAssertNil(TextSnap.passageLines(in: lines, stroke: CGRect(x: 50, y: 590, width: 4, height: 30)), "One line is not a passage")
+    }
+}

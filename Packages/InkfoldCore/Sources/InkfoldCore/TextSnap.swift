@@ -36,6 +36,23 @@ public enum TextSnap {
         }
     }
 
+    /// True for a stroke that runs down the page, such as a line in the margin
+    /// beside a paragraph or a drag from a passage's first line to its last.
+    public static func isPassageStroke(_ stroke: CGRect) -> Bool {
+        stroke.height >= 24 && !isMarkingStroke(stroke)
+    }
+
+    /// The indexes of the lines a passage stroke covers: every line whose middle
+    /// lies within the stroke's height. Nil when it covers fewer than two lines.
+    public static func passageLines(in lines: [CGRect], stroke: CGRect) -> [Int]? {
+        guard isPassageStroke(stroke) else { return nil }
+        let covered = lines.indices.filter { index in
+            let line = lines[index]
+            return line.height > 0 && line.midY >= stroke.minY - 3 && line.midY <= stroke.maxY + 3
+        }
+        return covered.count >= 2 ? covered : nil
+    }
+
     /// The index of the line in `lines` that the stroke marks, or nil when it marks none.
     public static func markedLine(in lines: [CGRect], stroke: CGRect, mark: TextLineMark) -> Int? {
         let y = stroke.midY

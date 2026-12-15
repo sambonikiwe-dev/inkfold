@@ -46,6 +46,12 @@ enum SpacePlacement: Equatable {
     case added(pageIndex: Int, endY: CGFloat, lines: Int)
 }
 
+/// The text of the highlight made last, kept so it can be tagged to a theme.
+struct LastHighlight: Equatable {
+    let text: String
+    let pageIndex: Int
+}
+
 struct SearchHit: Identifiable {
     let id = UUID()
     let selection: PDFSelection
@@ -74,6 +80,9 @@ final class DocumentSession: ObservableObject, Identifiable {
         didSet {
             if spacePlacement != .idle {
                 spacePlacement = .idle
+            }
+            if tool != oldValue {
+                lastHighlight = nil
             }
             applyToolToOverlays()
         }
@@ -112,6 +121,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     }
     @Published private(set) var copyState: CopyState
     @Published private(set) var spacePlacement: SpacePlacement = .idle
+    @Published private(set) var lastHighlight: LastHighlight?
 
     private let file: DocumentFile
 
@@ -260,6 +270,9 @@ final class DocumentSession: ObservableObject, Identifiable {
             let added = self.engine.addTextMarkup(kind, selection: selection, color: colour.uiColor)
             guard !added.isEmpty else { return }
             self.registerUndo(for: added, wereAdded: true)
+            if kind == .highlight {
+                self.rememberHighlight(selection, on: page)
+            }
             self.markEdited()
         }
     }
@@ -270,11 +283,41 @@ final class DocumentSession: ObservableObject, Identifiable {
         let points = stroke.path.map { mapper.toPDF($0.location.applying(stroke.transform)) }
         guard let first = points.first else { return nil }
         let bounds = points.dropFirst().reduce(CGRect(origin: first, size: .zero)) { $0.union(CGRect(origin: $1, size: .zero)) }
+        if mark == .highlight, TextSnap.isPassageStroke(bounds) {
+            return passage(markedBy: bounds, on: page)
+        }
         guard TextSnap.isMarkingStroke(bounds),
               let found = page.selection(for: TextSnap.searchArea(for: bounds, mark: mark)) else { return nil }
         let lines = found.selectionsByLine().filter { !($0.string ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
         guard let index = TextSnap.markedLine(in: lines.map { $0.bounds(for: page) }, stroke: bounds, mark: mark) else { return nil }
         return lines[index]
+    }
+
+    /// Every printed line beside or under a stroke that runs down the page, as
+    /// one selection, so a whole passage can be highlighted in one go.
+    private func passage(markedBy stroke: CGRect, on page: PDFPage) -> PDFSelection? {
+        let box = page.bounds(for: .cropBox)
+        let band = CGRect(x: box.minX, y: stroke.minY - 6, width: box.width, height: stroke.height + 12)
+        guard let found = page.selection(for: band) else { return nil }
+        let lines = found.selectionsByLine().filter { !($0.string ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+        guard let covered = TextSnap.passageLines(in: lines.map { $0.bounds(for: page) }, stroke: stroke) else { return nil }
+        let result = PDFSelection(document: engine.document)
+        covered.forEach { result.add(lines[$0]) }
+        return result
+    }
+
+    private func rememberHighlight(_ selection: PDFSelection, on page: PDFPage) {
+        let text = (selection.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let index = engine.document.index(for: page)
+        guard !text.isEmpty, index != NSNotFound else { return }
+        lastHighlight = LastHighlight(text: text, pageIndex: index)
+    }
+
+    /// Opens the highlight made last for tagging to a theme and subtopic.
+    func tagLastHighlight() {
+        guard let lastHighlight else { return }
+        excerptDraft = draft(text: lastHighlight.text, pageIndex: lastHighlight.pageIndex)
+        self.lastHighlight = nil
     }
 
     func applyTextMarkup(_ kind: TextMarkupKind) {
@@ -283,6 +326,9 @@ final class DocumentSession: ObservableObject, Identifiable {
         let added = engine.addTextMarkup(kind, selection: selection, color: colour.uiColor)
         guard !added.isEmpty else { return }
         registerUndo(for: added, wereAdded: true)
+        if kind == .highlight, let page = selection.pages.first {
+            rememberHighlight(selection, on: page)
+        }
         pdfView.clearSelection()
         hasTextSelection = false
         markEdited()
@@ -295,6 +341,7 @@ final class DocumentSession: ObservableObject, Identifiable {
               let page = selection.pages.first else { return }
         let pageIndex = engine.document.index(for: page)
         applyTextMarkup(.highlight)
+        lastHighlight = nil
         excerptDraft = draft(text: text, pageIndex: pageIndex)
     }
 

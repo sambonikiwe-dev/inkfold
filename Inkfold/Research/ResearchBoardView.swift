@@ -201,16 +201,16 @@ struct CodebookView: View {
                                 newSubtopics[construct.id] = ""
                             }
                         }
-                        Button("Delete construct", role: .destructive) {
+                        Button("Delete theme", role: .destructive) {
                             store.updateProject(projectID) { $0.removeConstruct(construct.id) }
                         }
                     } header: {
                         Text(construct.name)
                     }
                 }
-                Section("Add a construct") {
+                Section("Add a theme") {
                     HStack {
-                        TextField("Construct name", text: $newConstruct)
+                        TextField("Theme name", text: $newConstruct)
                         Button("Add") {
                             store.updateProject(projectID) { _ = $0.addConstruct(named: newConstruct) }
                             newConstruct = ""
