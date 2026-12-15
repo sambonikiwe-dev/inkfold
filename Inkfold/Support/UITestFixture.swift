@@ -10,6 +10,12 @@ enum UITestFixture {
         ProcessInfo.processInfo.arguments.contains(launchArgument)
     }
 
+    /// Drops originals left by the unit tests, which share this simulator, so the
+    /// Library list starts with the sample in view.
+    static func clearBackups() {
+        BackupStore.shared.entries().forEach(BackupStore.shared.discard)
+    }
+
     static func makeSample() -> URL? {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Inkfold Sample.pdf")
         let bounds = CGRect(x: 0, y: 0, width: 612, height: 792)
