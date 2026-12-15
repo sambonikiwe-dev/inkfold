@@ -1,9 +1,10 @@
 import PDFKit
 import PencilKit
 
-/// Tracks which pages are being drawn on. A live page's Inkfold ink is lifted off
-/// the page into a PencilKit drawing and written back as annotations when the
-/// page leaves the screen, before page edits, and around every save.
+/// Holds every page's Inkfold ink as PencilKit drawings while a document is open.
+/// The ink is lifted off the pages once, before the reader shows them, so the
+/// pages PDFKit displays never change while you write, scroll or zoom. Saving
+/// writes the ink into a separate copy of the PDF instead.
 final class InkStore {
     private final class LivePage {
         let page: PDFPage
@@ -13,6 +14,12 @@ final class InkStore {
             self.page = page
             self.drawing = drawing
         }
+    }
+
+    /// One page's ink as it stands, by page index, ready to write into a copy.
+    struct PendingInk {
+        let pageIndex: Int
+        let drawing: PKDrawing
     }
 
     private var live: [ObjectIdentifier: LivePage] = [:]
@@ -35,17 +42,20 @@ final class InkStore {
         return drawing
     }
 
+    func liftAll(in document: PDFDocument) {
+        for index in 0..<document.pageCount {
+            if let page = document.page(at: index) {
+                _ = lift(page)
+            }
+        }
+    }
+
     func update(_ page: PDFPage, drawing: PKDrawing) {
         live[ObjectIdentifier(page)]?.drawing = drawing
     }
 
     func isLive(_ page: PDFPage) -> Bool {
         live[ObjectIdentifier(page)] != nil
-    }
-
-    func settle(_ page: PDFPage) {
-        guard let entry = live.removeValue(forKey: ObjectIdentifier(page)) else { return }
-        write(entry)
     }
 
     func settleAll() {
@@ -56,7 +66,7 @@ final class InkStore {
     }
 
     /// Runs `body` with every live drawing written into the PDF, then lifts it off
-    /// again so the canvases stay the only copy on screen.
+    /// again. This changes the shown pages, so it is kept for rare actions.
     func withInkWritten<T>(_ body: () -> T) -> T {
         let written = live.values.map { ($0.page, write($0)) }
         defer {
@@ -65,6 +75,30 @@ final class InkStore {
             }
         }
         return body()
+    }
+
+    func pending(in document: PDFDocument) -> [PendingInk] {
+        live.values.compactMap { entry in
+            let index = document.index(for: entry.page)
+            guard index != NSNotFound, !entry.drawing.strokes.isEmpty else { return nil }
+            return PendingInk(pageIndex: index, drawing: entry.drawing)
+        }
+    }
+
+    /// A copy of the serialized PDF `base` with `ink` written onto its pages. Safe
+    /// to run off the main thread, since it never touches the shown document.
+    static func copy(of base: Data, adding ink: [PendingInk]) -> PDFDocument? {
+        guard let copy = PDFDocument(data: base) else { return nil }
+        for item in ink {
+            guard let page = copy.page(at: item.pageIndex) else { continue }
+            InkConverter.annotations(for: item.drawing, mapper: page.inkfoldMapper).forEach(page.addAnnotation)
+        }
+        return copy
+    }
+
+    static func data(_ base: Data, adding ink: [PendingInk]) -> Data? {
+        guard !ink.isEmpty else { return base }
+        return copy(of: base, adding: ink)?.dataRepresentation()
     }
 
     @discardableResult

@@ -87,3 +87,76 @@ public enum SplitPlanner {
         return (dx * dx + dy * dy).squareRoot()
     }
 }
+
+/// A band of writing space opened inside one page. Content above the band stays
+/// where it is, content below moves down by the band's height, and the page grows
+/// to fit. Pieces use the same coordinates as `SplitOutput`.
+public struct GapPlan: Equatable {
+    public var pageBox: CGRect
+    public var rotation: Int
+    public var pieces: [SplitOutput]
+    public var writingArea: CGRect
+
+    public var mapper: PageSpaceMapper { PageSpaceMapper(pageBox: pageBox, rotation: rotation) }
+}
+
+public enum GapPlanner {
+    public static let lineSpacing: Double = 24
+    public static let linesPerStep = 5
+
+    public static func height(forLines lines: Int) -> Double {
+        Double(max(lines, 1)) * lineSpacing
+    }
+
+    /// Plans a band `height` points tall starting at `y` in display space, which
+    /// is clamped to the page.
+    public static func plan(pageBox: CGRect, rotation: Int, atDisplayY y: Double, height: Double) -> GapPlan {
+        let old = PageSpaceMapper(pageBox: pageBox, rotation: rotation)
+        let width = Double(old.displaySize.width)
+        let oldHeight = Double(old.displaySize.height)
+        let cut = min(max(y, 0), oldHeight)
+        let band = max(height, 0)
+        let newDisplay = CGSize(width: width, height: oldHeight + band)
+        let new = PageSpaceMapper(pageBox: CGRect(origin: .zero, size: old.pdfSize(forDisplaySize: newDisplay)), rotation: old.rotation)
+        let writingArea = CGRect(x: 0, y: cut, width: width, height: band)
+        var pieces: [SplitOutput] = []
+        if cut > 0 {
+            pieces.append(piece(old: old, new: new, region: CGRect(x: 0, y: 0, width: width, height: cut), shift: 0, writingArea: writingArea))
+        }
+        if cut < oldHeight {
+            pieces.append(piece(old: old, new: new, region: CGRect(x: 0, y: cut, width: width, height: oldHeight - cut), shift: band, writingArea: writingArea))
+        }
+        return GapPlan(pageBox: new.pageBox, rotation: old.rotation, pieces: pieces, writingArea: writingArea)
+    }
+
+    /// Moves a tapped point out of a line of printed text to just below it, so a
+    /// band never cuts through words. `textLines` are display-space y ranges.
+    public static func snap(_ y: Double, pageHeight: Double, avoiding textLines: [ClosedRange<Double>]) -> Double {
+        var result = min(max(y, 0), pageHeight)
+        var moved = true
+        while moved {
+            moved = false
+            for line in textLines where line.lowerBound < result && result < line.upperBound {
+                let below = min(line.upperBound + 2, pageHeight)
+                if below > result {
+                    result = below
+                    moved = true
+                }
+            }
+        }
+        return result
+    }
+
+    private static func piece(old: PageSpaceMapper, new: PageSpaceMapper, region: CGRect, shift: Double, writingArea: CGRect) -> SplitOutput {
+        let move = old.pdfToDisplay
+            .concatenating(PlaneTransform.translation(x: 0, y: shift))
+            .concatenating(new.displayToPDF)
+        return SplitOutput(
+            pageBox: new.pageBox,
+            rotation: old.rotation,
+            sourceRegion: old.toPDF(region),
+            translation: CGPoint(x: move.tx, y: move.ty),
+            writingArea: writingArea
+        )
+    }
+}

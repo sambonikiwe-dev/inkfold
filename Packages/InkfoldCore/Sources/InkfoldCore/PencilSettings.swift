@@ -48,3 +48,26 @@ public struct PencilToolSwitch: Equatable {
         }
     }
 }
+
+/// Decides when the page must hold still under the writing hand: while the
+/// Pencil touches the screen, and while a palm-sized touch rests on it.
+public struct ScrollLock: Equatable {
+    public static let palmRadius: Double = 30
+
+    public private(set) var pencilTouches = 0
+    public private(set) var palmTouches = 0
+
+    public init() {}
+
+    public static func isPalm(majorRadius: Double) -> Bool {
+        majorRadius >= palmRadius
+    }
+
+    public var isLocked: Bool { pencilTouches > 0 || palmTouches > 0 }
+
+    public mutating func pencilDown() { pencilTouches += 1 }
+    public mutating func pencilUp() { pencilTouches = max(pencilTouches - 1, 0) }
+    public mutating func palmDown() { palmTouches += 1 }
+    public mutating func palmUp() { palmTouches = max(palmTouches - 1, 0) }
+    public mutating func reset() { self = ScrollLock() }
+}

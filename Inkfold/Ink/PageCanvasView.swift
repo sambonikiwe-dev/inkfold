@@ -59,9 +59,11 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
         super.layoutSubviews()
         guard displaySize.width > 0, bounds.width > 0 else { return }
         let scale = bounds.width / displaySize.width
+        let centre = CGPoint(x: bounds.midX, y: bounds.midY)
+        guard abs(canvas.transform.a - scale) > 0.0001 || canvas.center != centre else { return }
         canvas.transform = .identity
         canvas.bounds = CGRect(origin: .zero, size: displaySize)
-        canvas.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        canvas.center = centre
         canvas.transform = CGAffineTransform(scaleX: scale, y: scale)
     }
 
