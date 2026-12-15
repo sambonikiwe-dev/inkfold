@@ -81,5 +81,6 @@ final class PassageSnapTests: XCTestCase {
         XCTAssertNil(TextSnap.passageLines(in: lines, stroke: CGRect(x: 72, y: 684, width: 200, height: 6)))
         XCTAssertNil(TextSnap.passageLines(in: lines, stroke: CGRect(x: 50, y: 676, width: 4, height: 18)))
         XCTAssertNil(TextSnap.passageLines(in: lines, stroke: CGRect(x: 50, y: 590, width: 4, height: 30)), "One line is not a passage")
+        XCTAssertNil(TextSnap.passageLines(in: lines, stroke: CGRect(x: 72, y: 655, width: 300, height: 30)), "A slanted highlight over two lines stays a line highlight")
     }
 }

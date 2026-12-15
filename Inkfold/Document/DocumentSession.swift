@@ -283,8 +283,8 @@ final class DocumentSession: ObservableObject, Identifiable {
         let points = stroke.path.map { mapper.toPDF($0.location.applying(stroke.transform)) }
         guard let first = points.first else { return nil }
         let bounds = points.dropFirst().reduce(CGRect(origin: first, size: .zero)) { $0.union(CGRect(origin: $1, size: .zero)) }
-        if mark == .highlight, TextSnap.isPassageStroke(bounds) {
-            return passage(markedBy: bounds, on: page)
+        if mark == .highlight, TextSnap.isPassageStroke(bounds), let passage = passage(markedBy: bounds, on: page) {
+            return passage
         }
         guard TextSnap.isMarkingStroke(bounds),
               let found = page.selection(for: TextSnap.searchArea(for: bounds, mark: mark)) else { return nil }

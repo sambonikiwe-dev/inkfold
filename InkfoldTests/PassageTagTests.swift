@@ -55,7 +55,7 @@ final class PassageTagTests: XCTestCase {
         let session = try openSession()
         let page = try XCTUnwrap(session.engine.document.page(at: 0))
         session.tool = .highlighter
-        let drag = TestPDFs.stroke(from: CGPoint(x: 80, y: 105), to: CGPoint(x: 260, y: 165))
+        let drag = TestPDFs.stroke(from: CGPoint(x: 80, y: 105), to: CGPoint(x: 260, y: 172))
         try XCTUnwrap(session.textSnap(for: drag, on: page))()
 
         session.tagLastHighlight()
