@@ -112,4 +112,10 @@ final class PassageSnapTests: XCTestCase {
         let rightMargin = CGRect(x: 520, y: 636, width: 4, height: 60)
         XCTAssertEqual(TextSnap.passageLines(in: ragged, stroke: rightMargin), [0, 1, 2])
     }
+
+    func testFinePenIsThinAndWidthsGrow() {
+        XCTAssertLessThanOrEqual(ToolPalette.penWidths[0], 0.6)
+        XCTAssertEqual(ToolPalette.penWidths, ToolPalette.penWidths.sorted())
+        XCTAssertEqual(Set(ToolPalette.penWidths).count, ToolPalette.widthNames.count)
+    }
 }

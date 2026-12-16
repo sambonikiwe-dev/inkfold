@@ -109,24 +109,58 @@ public enum GapPlanner {
     }
 
     /// Plans a band `height` points tall starting at `y` in display space, which
-    /// is clamped to the page.
-    public static func plan(pageBox: CGRect, rotation: Int, atDisplayY y: Double, height: Double) -> GapPlan {
+    /// is clamped to the page. With a `column`, a display-space x range, only that
+    /// column gets the band and moves down; the rest of the page stays put.
+    public static func plan(pageBox: CGRect, rotation: Int, atDisplayY y: Double, height: Double, column: ClosedRange<Double>? = nil) -> GapPlan {
         let old = PageSpaceMapper(pageBox: pageBox, rotation: rotation)
         let width = Double(old.displaySize.width)
         let oldHeight = Double(old.displaySize.height)
         let cut = min(max(y, 0), oldHeight)
         let band = max(height, 0)
+        let left = min(max(column?.lowerBound ?? 0, 0), width)
+        let right = max(min(column?.upperBound ?? width, width), left)
         let newDisplay = CGSize(width: width, height: oldHeight + band)
         let new = PageSpaceMapper(pageBox: CGRect(origin: .zero, size: old.pdfSize(forDisplaySize: newDisplay)), rotation: old.rotation)
-        let writingArea = CGRect(x: 0, y: cut, width: width, height: band)
+        let writingArea = CGRect(x: left, y: cut, width: right - left, height: band)
         var pieces: [SplitOutput] = []
         if cut > 0 {
             pieces.append(piece(old: old, new: new, region: CGRect(x: 0, y: 0, width: width, height: cut), shift: 0, writingArea: writingArea))
         }
         if cut < oldHeight {
-            pieces.append(piece(old: old, new: new, region: CGRect(x: 0, y: cut, width: width, height: oldHeight - cut), shift: band, writingArea: writingArea))
+            let below = oldHeight - cut
+            if right > left {
+                pieces.append(piece(old: old, new: new, region: CGRect(x: left, y: cut, width: right - left, height: below), shift: band, writingArea: writingArea))
+            }
+            if left > 0 {
+                pieces.append(piece(old: old, new: new, region: CGRect(x: 0, y: cut, width: left, height: below), shift: 0, writingArea: writingArea))
+            }
+            if right < width {
+                pieces.append(piece(old: old, new: new, region: CGRect(x: right, y: cut, width: width - right, height: below), shift: 0, writingArea: writingArea))
+            }
         }
         return GapPlan(pageBox: new.pageBox, rotation: old.rotation, pieces: pieces, writingArea: writingArea)
+    }
+
+    /// The column a tap at (`x`, `y`) falls in, as a display-space x range that
+    /// runs to the middle of each gutter, or nil when the text near the tap is a
+    /// single column. `lines` are display-space rectangles of printed lines;
+    /// lines wider than most of the page, such as headings, are left out.
+    public static func column(atX x: Double, y: Double, lines: [CGRect], pageWidth: Double, reach: Double = 150) -> ClosedRange<Double>? {
+        let near = lines.indices.filter { index in
+            let line = lines[index]
+            return line.height > 0 && Double(line.width) <= pageWidth * 0.6
+                && Double(line.maxY) >= y - reach && Double(line.minY) <= y + reach
+        }
+        let columns = TextSnap.columns(of: near, in: lines).filter { $0.members.count >= 2 }
+        guard columns.count >= 2 else { return nil }
+        let spans = columns.map { Double($0.span.lowerBound)...Double($0.span.upperBound) }
+        func distance(_ span: ClosedRange<Double>) -> Double {
+            max(0, span.lowerBound - x, x - span.upperBound)
+        }
+        guard let chosen = spans.indices.min(by: { distance(spans[$0]) < distance(spans[$1]) }) else { return nil }
+        let left = chosen == 0 ? 0 : (spans[chosen - 1].upperBound + spans[chosen].lowerBound) / 2
+        let right = chosen == spans.count - 1 ? pageWidth : (spans[chosen].upperBound + spans[chosen + 1].lowerBound) / 2
+        return left...right
     }
 
     /// Moves a tapped point out of a line of printed text to just below it, so a

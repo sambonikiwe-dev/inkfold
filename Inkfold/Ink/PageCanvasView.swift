@@ -8,9 +8,9 @@ enum OverlayMode {
     case lasso
 }
 
-/// The PencilKit canvas laid over one PDF page. The canvas works in the page's
-/// display space and is scaled to whatever size PDFKit gives the overlay, so
-/// strokes stay pinned to the page while zooming and scrolling.
+/// The PencilKit canvas laid over one PDF page. Strokes are kept in the page's
+/// display space, and the canvas zooms itself to the page's size on screen, so
+/// ink is drawn sharp at every zoom and stays pinned to the page.
 final class PageCanvasView: UIView, PKCanvasViewDelegate {
     let canvas = PKCanvasView()
     let page: PDFPage
@@ -24,6 +24,9 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
     private let lassoLayer = CAShapeLayer()
     private var lassoPoints: [CGPoint] = []
     private var strokeCount = 0
+    private var scaleObserver: NSObjectProtocol?
+    private var pendingRescale: DispatchWorkItem?
+    private static let largestZoom: CGFloat = 4
 
     init(page: PDFPage, drawing: PKDrawing) {
         self.page = page
@@ -36,6 +39,9 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
         canvas.isScrollEnabled = false
         canvas.contentInsetAdjustmentBehavior = .never
         canvas.overrideUserInterfaceStyle = .light
+        canvas.bouncesZoom = false
+        canvas.showsVerticalScrollIndicator = false
+        canvas.showsHorizontalScrollIndicator = false
         canvas.bounds = CGRect(origin: .zero, size: displaySize)
         canvas.delegate = self
         addSubview(canvas)
@@ -43,7 +49,11 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
         lassoLayer.fillColor = UIColor.systemBlue.withAlphaComponent(0.08).cgColor
         lassoLayer.strokeColor = UIColor.systemBlue.cgColor
         lassoLayer.lineDashPattern = [6, 4]
-        canvas.layer.addSublayer(lassoLayer)
+        lassoLayer.lineWidth = 1.5
+        layer.addSublayer(lassoLayer)
+        scaleObserver = NotificationCenter.default.addObserver(forName: .PDFViewScaleChanged, object: nil, queue: .main) { [weak self] _ in
+            self?.rescaleSoon()
+        }
         lassoGesture.addTarget(self, action: #selector(handleLasso(_:)))
         lassoGesture.maximumNumberOfTouches = 1
         lassoGesture.isEnabled = false
@@ -55,16 +65,57 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
         fatalError("init(coder:) is not supported")
     }
 
+    deinit {
+        scaleObserver.map(NotificationCenter.default.removeObserver)
+        pendingRescale?.cancel()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        setNeedsLayout()
+    }
+
+    /// How much the page is enlarged by the views above, such as PDFKit's zoom.
+    private var magnification: CGFloat {
+        guard let window else { return 1 }
+        let unit = convert(CGRect(x: 0, y: 0, width: 1, height: 1), to: window)
+        return unit.width > 0 ? unit.width : 1
+    }
+
+    /// The canvas zooms to the page's full size on screen and is shrunk back to
+    /// fit the overlay, so PencilKit draws ink at screen resolution instead of
+    /// drawing it small and having it enlarged, which blurs and flickers.
     override func layoutSubviews() {
         super.layoutSubviews()
         guard displaySize.width > 0, bounds.width > 0 else { return }
-        let scale = bounds.width / displaySize.width
+        let fit = bounds.width / displaySize.width
+        let current = canvas.zoomScale
+        let wanted = min(max(fit * magnification, fit, 0.25), Self.largestZoom)
+        let zoom = abs(wanted - current) / current > 0.05 ? wanted : current
+        let shrink = fit / zoom
         let centre = CGPoint(x: bounds.midX, y: bounds.midY)
-        guard abs(canvas.transform.a - scale) > 0.0001 || canvas.center != centre else { return }
+        guard zoom != current || abs(canvas.transform.a - shrink) > 0.0001 || canvas.center != centre else { return }
         canvas.transform = .identity
-        canvas.bounds = CGRect(origin: .zero, size: displaySize)
+        if zoom != current {
+            canvas.minimumZoomScale = min(canvas.minimumZoomScale, zoom)
+            canvas.maximumZoomScale = max(canvas.maximumZoomScale, zoom)
+            canvas.zoomScale = zoom
+            canvas.minimumZoomScale = zoom
+            canvas.maximumZoomScale = zoom
+        }
+        canvas.bounds = CGRect(origin: .zero, size: CGSize(width: displaySize.width * zoom, height: displaySize.height * zoom))
+        canvas.contentSize = canvas.bounds.size
+        canvas.contentOffset = .zero
         canvas.center = centre
-        canvas.transform = CGAffineTransform(scaleX: scale, y: scale)
+        canvas.transform = CGAffineTransform(scaleX: shrink, y: shrink)
+        canvas.pinchGestureRecognizer?.isEnabled = false
+    }
+
+    private func rescaleSoon() {
+        pendingRescale?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.setNeedsLayout() }
+        pendingRescale = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
     }
 
     func setDrawing(_ drawing: PKDrawing) {
@@ -91,7 +142,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
     }
 
     @objc private func handleLasso(_ gesture: UIPanGestureRecognizer) {
-        let point = gesture.location(in: canvas)
+        let point = gesture.location(in: self)
         switch gesture.state {
         case .began:
             lassoPoints = [point]
@@ -99,7 +150,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
             lassoPoints.append(point)
         case .ended:
             lassoPoints.append(point)
-            let loop = lassoPoints
+            let fit = bounds.width > 0 ? displaySize.width / bounds.width : 1
+            let loop = lassoPoints.map { CGPoint(x: $0.x * fit, y: $0.y * fit) }
             clearLasso()
             onLassoFinished?(page, loop)
             return
@@ -111,7 +163,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
         path.move(to: lassoPoints[0])
         lassoPoints.dropFirst().forEach(path.addLine(to:))
         path.close()
-        lassoLayer.lineWidth = 1.5 / max(canvas.transform.a, 0.01)
+        lassoLayer.lineWidth = 1.5 / max(magnification, 0.01)
         lassoLayer.path = path.cgPath
     }
 

@@ -58,8 +58,8 @@ public enum TextSnap {
     }
 
     /// Groups lines into columns, where lines that overlap side to side share a
-    /// column, and returns the group closest to the stroke, in the given order.
-    static func nearestColumn(of indexes: [Int], in lines: [CGRect], to stroke: CGRect) -> [Int] {
+    /// column. Each column lists its lines' indexes, left to right.
+    public static func columns(of indexes: [Int], in lines: [CGRect]) -> [(span: ClosedRange<CGFloat>, members: [Int])] {
         var columns: [(span: ClosedRange<CGFloat>, members: [Int])] = []
         for index in indexes.sorted(by: { lines[$0].minX < lines[$1].minX }) {
             let line = lines[index]
@@ -70,10 +70,15 @@ public enum TextSnap {
                 columns.append((line.minX...line.maxX, [index]))
             }
         }
+        return columns
+    }
+
+    /// The column of lines closest to the stroke, in the given order.
+    static func nearestColumn(of indexes: [Int], in lines: [CGRect], to stroke: CGRect) -> [Int] {
         func distance(_ span: ClosedRange<CGFloat>) -> CGFloat {
             max(0, span.lowerBound - stroke.maxX, stroke.minX - span.upperBound)
         }
-        guard let nearest = columns.min(by: { distance($0.span) < distance($1.span) }) else { return [] }
+        guard let nearest = columns(of: indexes, in: lines).min(by: { distance($0.span) < distance($1.span) }) else { return [] }
         return indexes.filter { nearest.members.contains($0) }
     }
 

@@ -93,6 +93,50 @@ final class GapPlannerTests: XCTestCase {
         XCTAssertEqual(GapPlanner.plan(pageBox: letter, rotation: 0, atDisplayY: 900, height: 120).writingArea.minY, 792)
     }
 
+    func testAColumnBandMovesOnlyThatColumn() throws {
+        let plan = GapPlanner.plan(pageBox: letter, rotation: 0, atDisplayY: 300, height: 120, column: 306...612)
+        XCTAssertEqual(plan.pageBox.size, CGSize(width: 612, height: 912))
+        XCTAssertEqual(plan.writingArea, CGRect(x: 306, y: 300, width: 306, height: 120))
+        XCTAssertEqual(plan.pieces.count, 3)
+        let old = PageSpaceMapper(pageBox: letter, rotation: 0)
+        for (point, expectedY) in [(CGPoint(x: 100, y: 100), 100.0), (CGPoint(x: 100, y: 500), 500.0), (CGPoint(x: 400, y: 500), 620.0)] {
+            let pdf = old.toPDF(point)
+            let index = try XCTUnwrap(SplitPlanner.outputIndex(for: CGRect(origin: pdf, size: .zero), in: plan.pieces))
+            let moved = CGPoint(x: pdf.x + plan.pieces[index].translation.x, y: pdf.y + plan.pieces[index].translation.y)
+            let shown = plan.mapper.toDisplay(moved)
+            XCTAssertEqual(Double(shown.x), Double(point.x), accuracy: 1e-6)
+            XCTAssertEqual(Double(shown.y), expectedY, accuracy: 1e-6, "point \(point)")
+        }
+    }
+
+    func testAMiddleColumnLeavesBothSidesInPlace() {
+        let plan = GapPlanner.plan(pageBox: letter, rotation: 0, atDisplayY: 300, height: 120, column: 200...400)
+        XCTAssertEqual(plan.pieces.count, 4)
+        XCTAssertEqual(plan.pieces.filter { $0.translation != .zero }.count, 1)
+    }
+
+    func testTwoColumnTextGivesTheTappedColumn() throws {
+        var lines: [CGRect] = []
+        for row in 0..<20 {
+            let y = CGFloat(100 + row * 14)
+            lines.append(CGRect(x: 50, y: y, width: 240, height: 11))
+            lines.append(CGRect(x: 322, y: y, width: 240, height: 11))
+        }
+        lines.append(CGRect(x: 50, y: 70, width: 512, height: 16))
+        let left = try XCTUnwrap(GapPlanner.column(atX: 120, y: 200, lines: lines, pageWidth: 612))
+        XCTAssertEqual(left.lowerBound, 0)
+        XCTAssertEqual(left.upperBound, 306, accuracy: 1e-6)
+        let right = try XCTUnwrap(GapPlanner.column(atX: 500, y: 200, lines: lines, pageWidth: 612))
+        XCTAssertEqual(right.lowerBound, 306, accuracy: 1e-6)
+        XCTAssertEqual(right.upperBound, 612)
+    }
+
+    func testSingleColumnTextGivesNoColumn() {
+        let lines = (0..<20).map { CGRect(x: 72, y: CGFloat(100 + $0 * 14), width: $0 % 5 == 4 ? 200 : 468, height: 11) }
+        XCTAssertNil(GapPlanner.column(atX: 120, y: 200, lines: lines, pageWidth: 612))
+        XCTAssertNil(GapPlanner.column(atX: 120, y: 200, lines: [], pageWidth: 612))
+    }
+
     func testSnapMovesOutOfPrintedLines() {
         let lines: [ClosedRange<Double>] = [100...112, 113...125, 300...312]
         XCTAssertEqual(GapPlanner.snap(105, pageHeight: 792, avoiding: lines), 127)
