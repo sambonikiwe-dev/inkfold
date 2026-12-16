@@ -77,6 +77,17 @@ struct PDFReaderView: UIViewRepresentable {
         pdfView.addGestureRecognizer(tap)
         context.coordinator.tapGesture = tap
 
+        let place = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePlaceSpace(_:)))
+        place.allowedTouchTypes = [UITouch.TouchType.direct, .pencil].map { NSNumber(value: $0.rawValue) }
+        place.delegate = context.coordinator
+        place.isEnabled = session.spacePlacement == .choosing
+        pdfView.addGestureRecognizer(place)
+        context.coordinator.placeGesture = place
+
+        let guardGesture = WritingTouchGuard()
+        guardGesture.isWriting = { [weak session] in session?.tool.drawsInk ?? false }
+        pdfView.addGestureRecognizer(guardGesture)
+
         let pencil = UIPencilInteraction()
         pencil.delegate = context.coordinator
         container.addInteraction(pencil)
@@ -95,6 +106,7 @@ struct PDFReaderView: UIViewRepresentable {
     func updateUIView(_ view: ReaderContainerView, context: Context) {
         view.setThumbnailsVisible(showsThumbnails)
         context.coordinator.tapGesture?.isEnabled = session.tool == .note
+        context.coordinator.placeGesture?.isEnabled = session.spacePlacement == .choosing
     }
 
     static func dismantleUIView(_ view: ReaderContainerView, coordinator: Coordinator) {
@@ -104,6 +116,7 @@ struct PDFReaderView: UIViewRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate, UIPencilInteractionDelegate {
         let session: DocumentSession
         weak var tapGesture: UITapGestureRecognizer?
+        weak var placeGesture: UITapGestureRecognizer?
         private var tokens: [NSObjectProtocol] = []
 
         init(session: DocumentSession) {
@@ -129,6 +142,11 @@ struct PDFReaderView: UIViewRepresentable {
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
             guard session.tool == .note, gesture.state == .ended else { return }
             session.beginNote(at: gesture.location(in: gesture.view))
+        }
+
+        @objc func handlePlaceSpace(_ gesture: UITapGestureRecognizer) {
+            guard session.spacePlacement == .choosing, gesture.state == .ended else { return }
+            session.addSpace(atViewPoint: gesture.location(in: gesture.view))
         }
 
         func gestureRecognizer(

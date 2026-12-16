@@ -50,3 +50,24 @@ final class LassoAndPencilTests: XCTestCase {
         XCTAssertNil(pencil.remembered)
     }
 }
+
+final class ScrollLockTests: XCTestCase {
+    func testPencilAndPalmHoldThePageStill() {
+        var lock = ScrollLock()
+        XCTAssertFalse(lock.isLocked)
+        lock.pencilDown()
+        XCTAssertTrue(lock.isLocked)
+        lock.palmDown()
+        lock.pencilUp()
+        XCTAssertTrue(lock.isLocked, "A resting palm still holds the page")
+        lock.palmUp()
+        XCTAssertFalse(lock.isLocked)
+        lock.pencilUp()
+        XCTAssertEqual(lock.pencilTouches, 0)
+    }
+
+    func testFingersAreNotPalms() {
+        XCTAssertFalse(ScrollLock.isPalm(majorRadius: 20.8))
+        XCTAssertTrue(ScrollLock.isPalm(majorRadius: 41.6))
+    }
+}

@@ -53,13 +53,63 @@ enum PageFactory {
             sources.append(document)
             newPage.rotation = output.rotation
             for annotation in annotations where SplitPlanner.outputIndex(for: annotation.bounds, in: outputs) == index {
-                guard let copy = annotation.copy() as? PDFAnnotation else { continue }
-                copy.bounds = annotation.bounds.offsetBy(dx: output.translation.x, dy: output.translation.y)
-                newPage.addAnnotation(copy)
+                place(annotation, movedBy: output.translation, on: newPage)
             }
             result.append(newPage)
         }
         return result
+    }
+
+    /// Draws `page` taller with a band of writing space opened inside it. The
+    /// content and annotations below the band move down with it.
+    static func page(
+        opening plan: GapPlan,
+        in page: PDFPage,
+        style: PaperStyle,
+        keepingSourceIn sources: inout [PDFDocument]
+    ) -> PDFPage? {
+        guard let source = page.pageRef, !plan.pieces.isEmpty else { return nil }
+        let size = plan.pageBox.size
+        let data = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: size)).pdfData { context in
+            context.beginPage()
+            let cg = context.cgContext
+            cg.saveGState()
+            cg.translateBy(x: 0, y: size.height)
+            cg.scaleBy(x: 1, y: -1)
+            for piece in plan.pieces {
+                cg.saveGState()
+                cg.clip(to: piece.sourceRegion.offsetBy(dx: piece.translation.x, dy: piece.translation.y))
+                cg.translateBy(x: piece.translation.x, y: piece.translation.y)
+                cg.drawPDFPage(source)
+                cg.restoreGState()
+            }
+            draw(PaperTemplate.marks(for: style, in: plan.writingArea), in: cg, transform: plan.mapper.displayToPDF.affine)
+            cg.restoreGState()
+        }
+        guard let document = PDFDocument(data: data), let newPage = document.page(at: 0) else { return nil }
+        sources.append(document)
+        newPage.rotation = plan.rotation
+        for annotation in page.annotations where annotation.type != "Popup" && annotation.type != "Widget" {
+            guard let index = SplitPlanner.outputIndex(for: annotation.bounds, in: plan.pieces) else { continue }
+            place(annotation, movedBy: plan.pieces[index].translation, on: newPage)
+        }
+        return newPage
+    }
+
+    /// Copies an annotation onto `page`, moved by `offset`, and moves its pop-up
+    /// with it so a note opens beside its highlight rather than where it used to be.
+    private static func place(_ annotation: PDFAnnotation, movedBy offset: CGPoint, on page: PDFPage) {
+        guard let copy = annotation.copy() as? PDFAnnotation else { return }
+        copy.bounds = annotation.bounds.offsetBy(dx: offset.x, dy: offset.y)
+        if let popup = annotation.popup, let movedPopup = popup.copy() as? PDFAnnotation {
+            movedPopup.bounds = popup.bounds.offsetBy(dx: offset.x, dy: offset.y)
+            copy.popup = movedPopup
+            page.addAnnotation(copy)
+            page.addAnnotation(movedPopup)
+        } else {
+            copy.popup = nil
+            page.addAnnotation(copy)
+        }
     }
 
     static func draw(_ marks: PaperMarks, in context: CGContext, transform: CGAffineTransform) {

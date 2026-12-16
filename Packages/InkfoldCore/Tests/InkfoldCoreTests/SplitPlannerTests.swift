@@ -58,3 +58,46 @@ final class SplitPlannerTests: XCTestCase {
         XCTAssertNil(SplitPlanner.outputIndex(for: .zero, in: []))
     }
 }
+
+final class GapPlannerTests: XCTestCase {
+    private let letter = CGRect(x: 0, y: 0, width: 612, height: 792)
+
+    func testFiveLinesAddOneHundredTwentyPoints() {
+        XCTAssertEqual(GapPlanner.height(forLines: GapPlanner.linesPerStep), 120)
+        let plan = GapPlanner.plan(pageBox: letter, rotation: 0, atDisplayY: 300, height: 120)
+        XCTAssertEqual(plan.pageBox.size, CGSize(width: 612, height: 912))
+        XCTAssertEqual(plan.writingArea, CGRect(x: 0, y: 300, width: 612, height: 120))
+        XCTAssertEqual(plan.pieces.count, 2)
+    }
+
+    func testContentAboveStaysAndContentBelowMovesDown() throws {
+        let box = CGRect(x: 10, y: 20, width: 600, height: 800)
+        for rotation in [0, 90, 180, 270] {
+            let old = PageSpaceMapper(pageBox: box, rotation: rotation)
+            let plan = GapPlanner.plan(pageBox: box, rotation: rotation, atDisplayY: 250, height: 120)
+            XCTAssertEqual(Double(plan.mapper.displaySize.width), Double(old.displaySize.width), accuracy: 1e-6)
+            XCTAssertEqual(Double(plan.mapper.displaySize.height), Double(old.displaySize.height) + 120, accuracy: 1e-6)
+            for (displayY, expected) in [(100.0, 100.0), (400.0, 520.0)] {
+                let pdf = old.toPDF(CGPoint(x: 30, y: displayY))
+                let index = try XCTUnwrap(SplitPlanner.outputIndex(for: CGRect(origin: pdf, size: .zero), in: plan.pieces))
+                let moved = CGPoint(x: pdf.x + plan.pieces[index].translation.x, y: pdf.y + plan.pieces[index].translation.y)
+                let shown = plan.mapper.toDisplay(moved)
+                XCTAssertEqual(Double(shown.x), 30, accuracy: 1e-6, "rotation \(rotation)")
+                XCTAssertEqual(Double(shown.y), expected, accuracy: 1e-6, "rotation \(rotation) y \(displayY)")
+            }
+        }
+    }
+
+    func testABandAtTheEdgeHasOnePiece() {
+        XCTAssertEqual(GapPlanner.plan(pageBox: letter, rotation: 0, atDisplayY: 0, height: 120).pieces.count, 1)
+        XCTAssertEqual(GapPlanner.plan(pageBox: letter, rotation: 0, atDisplayY: 900, height: 120).writingArea.minY, 792)
+    }
+
+    func testSnapMovesOutOfPrintedLines() {
+        let lines: [ClosedRange<Double>] = [100...112, 113...125, 300...312]
+        XCTAssertEqual(GapPlanner.snap(105, pageHeight: 792, avoiding: lines), 127)
+        XCTAssertEqual(GapPlanner.snap(200, pageHeight: 792, avoiding: lines), 200)
+        XCTAssertEqual(GapPlanner.snap(311, pageHeight: 792, avoiding: [300...800]), 792)
+        XCTAssertEqual(GapPlanner.snap(-5, pageHeight: 792, avoiding: lines), 0)
+    }
+}

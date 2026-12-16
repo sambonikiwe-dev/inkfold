@@ -72,13 +72,13 @@ final class DesignFixTests: XCTestCase {
         XCTAssertNil(session.textSnap(for: TestPDFs.stroke(from: CGPoint(x: 72, y: 104), to: CGPoint(x: 140, y: 104)), on: page))
     }
 
-    func testAddSpaceBelowMakesTheCurrentPageTaller() throws {
+    func testAddingSpaceMakesTheCurrentPageTaller() throws {
         let session = try openSession()
         let before = try XCTUnwrap(session.engine.document.page(at: 0)).bounds(for: .mediaBox).height
-        session.addSpaceBelow()
+        session.addSpace(onPage: 0, atDisplayY: 300)
         let after = try XCTUnwrap(session.engine.document.page(at: 0)).bounds(for: .mediaBox).height
         XCTAssertEqual(session.pageCount, 2)
-        XCTAssertGreaterThan(after, before)
+        XCTAssertEqual(after, before + 120, accuracy: 0.5)
         XCTAssertNotEqual(session.saveState, .saved)
     }
 

@@ -122,9 +122,12 @@ final class InkfoldUITests: XCTestCase {
         }
     }
 
-    func testAddSpaceBelowKeepsThePageCount() {
+    func testAddingSpaceKeepsThePageCount() {
         let app = openSample()
-        press(app.buttons["Add space below"])
+        press(app.buttons["Add writing space"])
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 10), "No way to back out of adding space. Screen:\n\(app.debugDescription)")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.55)).tap()
+        XCTAssertTrue(app.buttons["Add 5 more lines"].waitForExistence(timeout: 10), "Tapping the page didn't add space. Screen:\n\(app.debugDescription)")
         let changed = NSPredicate(format: "label == 'Edited' OR label == 'Saving…'")
         XCTAssertTrue(app.staticTexts.matching(changed).firstMatch.waitForExistence(timeout: 10), "Adding space didn't change the file")
         XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 15), "The taller page didn't save")

@@ -156,6 +156,7 @@ struct LibraryView: View {
     private func openSampleForScreenTests() {
         #if DEBUG
         if UITestFixture.isRequested, let url = UITestFixture.makeSample() {
+            UITestFixture.clearBackups()
             model.open(url: url)
         }
         #endif

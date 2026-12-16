@@ -123,11 +123,15 @@ struct ReaderView: View {
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button {
-                session.addSpaceBelow()
+                if session.spacePlacement == .choosing {
+                    session.finishAddingSpace()
+                } else {
+                    session.beginAddingSpace()
+                }
             } label: {
                 Image(systemName: "text.append")
             }
-            .accessibilityLabel("Add space below")
+            .accessibilityLabel("Add writing space")
             Button {
                 session.undoManager.undo()
             } label: {

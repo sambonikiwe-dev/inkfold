@@ -86,6 +86,14 @@ struct MarkupToolbar: View {
     }
 
     private var contextControls: AnyView? {
+        switch session.spacePlacement {
+        case .choosing:
+            return AnyView(choosingSpaceControls)
+        case .added(_, _, let lines):
+            return AnyView(addedSpaceControls(lines: lines))
+        case .idle:
+            break
+        }
         switch session.tool {
         case .eraser:
             return AnyView(hint("Erases whole strokes"))
@@ -97,6 +105,34 @@ struct MarkupToolbar: View {
             return AnyView(hint("Tap the page to add a note, or tap a note to edit it"))
         case .pen, .highlighter, .underline:
             return nil
+        }
+    }
+
+    private var choosingSpaceControls: some View {
+        HStack(spacing: 10) {
+            hint("Tap between paragraphs where you want \(GapPlanner.linesPerStep) lines of space")
+            Button("Cancel") {
+                session.finishAddingSpace()
+            }
+            .buttonStyle(.bordered)
+        }
+    }
+
+    private func addedSpaceControls(lines: Int) -> some View {
+        HStack(spacing: 10) {
+            hint("Added \(lines) lines")
+            Button {
+                session.addMoreSpace()
+            } label: {
+                Label("Add \(GapPlanner.linesPerStep) more lines", systemImage: "plus")
+                    .font(.subheadline)
+                    .frame(minHeight: 32)
+            }
+            .buttonStyle(.bordered)
+            Button("Done") {
+                session.finishAddingSpace()
+            }
+            .buttonStyle(.borderedProminent)
         }
     }
 

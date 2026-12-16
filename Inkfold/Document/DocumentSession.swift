@@ -38,6 +38,14 @@ enum CopyState: Equatable {
     case savedBack(String)
 }
 
+/// Where adding writing space inside a page stands: off, waiting for a tap on
+/// the spot, or just added and still able to grow.
+enum SpacePlacement: Equatable {
+    case idle
+    case choosing
+    case added(pageIndex: Int, endY: CGFloat, lines: Int)
+}
+
 struct SearchHit: Identifiable {
     let id = UUID()
     let selection: PDFSelection
@@ -63,7 +71,12 @@ final class DocumentSession: ObservableObject, Identifiable {
     @Published var hasTextSelection = false
     @Published var noteDraft: NoteDraft?
     @Published var tool: MarkupTool = .pen {
-        didSet { applyToolToOverlays() }
+        didSet {
+            if spacePlacement != .idle {
+                spacePlacement = .idle
+            }
+            applyToolToOverlays()
+        }
     }
     @Published var palette: ToolPalette {
         didSet {
@@ -98,6 +111,7 @@ final class DocumentSession: ObservableObject, Identifiable {
         didSet { Preferences.lineMark = lineMark }
     }
     @Published private(set) var copyState: CopyState
+    @Published private(set) var spacePlacement: SpacePlacement = .idle
 
     private let file: DocumentFile
 
@@ -130,6 +144,7 @@ final class DocumentSession: ObservableObject, Identifiable {
         lineMark = Preferences.lineMark
         copyState = FileSource.isLocalCopy(path: file.url.path, appContainerPath: NSHomeDirectory()) ? .localOnly : .original
         overlayProvider.session = self
+        ink.liftAll(in: engine.document)
     }
 
     func pencilKitTool(for tool: MarkupTool) -> PKTool? {
@@ -151,7 +166,7 @@ final class DocumentSession: ObservableObject, Identifiable {
 
     func configure(_ overlay: PageCanvasView) {
         let mode: OverlayMode
-        if !tool.drawsInk {
+        if spacePlacement == .choosing || !tool.drawsInk {
             mode = .off
         } else if tool == .lasso && lassoRecolours {
             mode = .lasso
@@ -168,6 +183,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     func applyToolToOverlays() {
         overlayProvider.visibleOverlays.forEach(configure)
         pdfView?.isInMarkupMode = tool.drawsInk
+        pdfView?.inkfoldScrollView?.panGestureRecognizer.minimumNumberOfTouches = tool.drawsInk && allowsFingerDrawing ? 2 : 1
         if tool != .textMarkup {
             pdfView?.clearSelection()
         }
@@ -429,7 +445,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     }
 
     func notesAndHighlights() -> [SummaryItem] {
-        ink.withInkWritten { AnnotationList.items(in: engine.document) }
+        inkedCopy().map { AnnotationList.items(in: $0) } ?? []
     }
 
     /// Writes the Markdown summary to a temporary file ready to share.
@@ -447,7 +463,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     }
 
     func flattenedData() -> Data? {
-        ink.withInkWritten { engine.flattenedData() }
+        inkedCopy()?.dataRepresentation(options: [PDFDocumentWriteOption.burnInAnnotationsOption: true])
     }
 
     func saveTemplate(fromPageAt index: Int, name: String) {
@@ -474,11 +490,66 @@ final class DocumentSession: ObservableObject, Identifiable {
         editPages { $0.insertBlankPage(style: style, at: index, sizedLike: reference) }
     }
 
-    /// Makes the current page taller with ruled space under its content, which
-    /// never cuts through what is already on the page.
-    func addSpaceBelow() {
-        let style = UserDefaults.standard.string(forKey: "newPageStyle").flatMap(PaperStyle.init(rawValue:)) ?? .lined
-        splitPage(at: currentPageIndex, mode: .extendDown, style: style)
+    /// Waits for a tap on the spot where five ruled lines should open up.
+    func beginAddingSpace() {
+        spacePlacement = .choosing
+        applyToolToOverlays()
+    }
+
+    func finishAddingSpace() {
+        spacePlacement = .idle
+        applyToolToOverlays()
+    }
+
+    func addSpace(atViewPoint viewPoint: CGPoint) {
+        guard let pdfView, let page = pdfView.page(for: viewPoint, nearest: true) else { return }
+        let index = engine.document.index(for: page)
+        guard index != NSNotFound else { return }
+        let displayY = page.inkfoldMapper.toDisplay(pdfView.convert(viewPoint, to: page)).y
+        addSpace(onPage: index, atDisplayY: displayY)
+    }
+
+    /// Opens five ruled lines at `displayY` on the page, moved below any printed
+    /// line the spot falls in, and pushes what is underneath down.
+    func addSpace(onPage index: Int, atDisplayY displayY: CGFloat) {
+        guard let page = engine.document.page(at: index) else { return }
+        let height = page.inkfoldMapper.displaySize.height
+        let y = GapPlanner.snap(Double(displayY), pageHeight: Double(height), avoiding: textLineRanges(on: page))
+        insertSpace(onPage: index, atDisplayY: CGFloat(y), lines: GapPlanner.linesPerStep, total: GapPlanner.linesPerStep)
+    }
+
+    /// Grows the space just added by another five lines.
+    func addMoreSpace() {
+        guard case .added(let index, let endY, let lines) = spacePlacement else { return }
+        insertSpace(onPage: index, atDisplayY: endY, lines: GapPlanner.linesPerStep, total: lines + GapPlanner.linesPerStep)
+    }
+
+    private func insertSpace(onPage index: Int, atDisplayY y: CGFloat, lines: Int, total: Int) {
+        let height = CGFloat(GapPlanner.height(forLines: lines))
+        let style = spaceStyle
+        var added = false
+        editPages(keepingViewAt: (index, y)) { engine in
+            added = engine.insertGap(atPage: index, displayY: y, height: height, style: style)
+            return added
+        }
+        spacePlacement = added ? .added(pageIndex: index, endY: y + height, lines: total) : .idle
+        applyToolToOverlays()
+    }
+
+    private var spaceStyle: PaperStyle {
+        let chosen = UserDefaults.standard.string(forKey: "newPageStyle").flatMap(PaperStyle.init(rawValue:)) ?? .lined
+        return chosen == .cornell ? .lined : chosen
+    }
+
+    private func textLineRanges(on page: PDFPage) -> [ClosedRange<Double>] {
+        guard let text = page.string, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let all = page.selection(for: page.bounds(for: .cropBox)) else { return [] }
+        let mapper = page.inkfoldMapper
+        return all.selectionsByLine().compactMap { line in
+            let rect = mapper.toDisplay(line.bounds(for: page))
+            guard rect.height > 0.5 else { return nil }
+            return Double(rect.minY)...Double(rect.maxY)
+        }
     }
 
     func didSaveBack(to url: URL) {
@@ -510,27 +581,43 @@ final class DocumentSession: ObservableObject, Identifiable {
     }
 
     /// Page edits change which page every stroke sits on, so all ink is written into
-    /// the PDF first and the view rebuilds its canvases from it afterwards.
-    private func editPages(_ edit: (PDFKitEngine) -> Bool) {
+    /// the PDF first, then lifted off the edited pages before the view shows them.
+    /// `keepingViewAt` names a page and display y the view should stay on.
+    private func editPages(keepingViewAt anchor: (page: Int, displayY: CGFloat)? = nil, _ edit: (PDFKitEngine) -> Bool) {
+        let shown = anchor == nil ? visibleTop() : nil
         ink.settleAll()
         let changed = edit(engine)
+        ink.liftAll(in: engine.document)
         undoManager.removeAllActions()
         pageCount = engine.pageCount
-        currentPageIndex = min(currentPageIndex, max(pageCount - 1, 0))
+        currentPageIndex = min(anchor?.page ?? currentPageIndex, max(pageCount - 1, 0))
         structureVersion += 1
-        reloadPDFView()
+        reloadPDFView(keepingViewAt: anchor ?? shown)
         if changed {
             markEdited()
         }
     }
 
-    private func reloadPDFView() {
+    /// The page and display y at the top of the reader, to return to after a reload.
+    private func visibleTop() -> (page: Int, displayY: CGFloat)? {
+        guard let pdfView, let page = pdfView.page(for: CGPoint(x: pdfView.bounds.midX, y: pdfView.bounds.minY + 1), nearest: true) else { return nil }
+        let index = engine.document.index(for: page)
+        guard index != NSNotFound else { return nil }
+        let point = pdfView.convert(CGPoint(x: pdfView.bounds.midX, y: pdfView.bounds.minY + 1), to: page)
+        return (index, page.inkfoldMapper.toDisplay(point).y)
+    }
+
+    private func reloadPDFView(keepingViewAt anchor: (page: Int, displayY: CGFloat)? = nil) {
         overlayProvider.reset()
         guard let pdfView else { return }
-        let index = currentPageIndex
         pdfView.document = nil
         pdfView.document = engine.document
-        if let page = engine.document.page(at: index) {
+        if let anchor, let page = engine.document.page(at: anchor.page) {
+            pdfView.layoutDocumentView()
+            let mapper = page.inkfoldMapper
+            let top = max(anchor.displayY - 60, 0)
+            pdfView.go(to: PDFDestination(page: page, at: mapper.toPDF(CGPoint(x: 0, y: top))))
+        } else if let page = engine.document.page(at: currentPageIndex) {
             pdfView.go(to: page)
         }
         applyToolToOverlays()
@@ -548,7 +635,7 @@ final class DocumentSession: ObservableObject, Identifiable {
         scheduleSave()
     }
 
-    private func scheduleSave(after delay: TimeInterval = 1.5) {
+    private func scheduleSave(after delay: TimeInterval = 3) {
         saveWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.saveNow() }
         saveWork = work
@@ -569,11 +656,12 @@ final class DocumentSession: ObservableObject, Identifiable {
             finishPendingCompletions()
             return
         }
-        guard let data = exportData() else {
-            saveState = .failed("Inkfold couldn't prepare the PDF for saving.")
+        guard let base = engine.serialized() else {
+            saveState = .failed(Self.prepareFailure)
             finishPendingCompletions()
             return
         }
+        let pendingInk = ink.pending(in: engine.document)
         isWriting = true
         needsAnotherSave = false
         saveState = .saving
@@ -581,17 +669,20 @@ final class DocumentSession: ObservableObject, Identifiable {
         let known = (date: knownModification, digest: knownDigest, overwrite: overwritesNextConflict)
         overwritesNextConflict = false
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = Result { () -> Date?? in
+            let result = Result { () -> (Date?, Data)? in
+                guard let data = InkStore.data(base, adding: pendingInk) else {
+                    throw SaveFailure.couldNotPrepare
+                }
                 if !known.overwrite, Self.changedElsewhere(file, knownDate: known.date, knownDigest: known.digest) {
                     return nil
                 }
                 try file.write(data)
-                return .some(file.modificationDate())
+                return (file.modificationDate(), data)
             }
             DispatchQueue.main.async {
                 self.isWriting = false
                 switch result {
-                case .success(.some(let written)):
+                case .success(.some((let written, let data))):
                     self.knownModification = written
                     self.knownDigest = SHA256.hash(data: data)
                     self.saveState = self.needsAnotherSave ? .edited : .saved
@@ -610,6 +701,14 @@ final class DocumentSession: ObservableObject, Identifiable {
                 }
             }
         }
+    }
+
+    private static let prepareFailure = "Inkfold couldn't prepare the PDF for saving."
+
+    private enum SaveFailure: LocalizedError {
+        case couldNotPrepare
+
+        var errorDescription: String? { DocumentSession.prepareFailure }
     }
 
     /// True when another app or device saved different content to the file
@@ -637,7 +736,15 @@ final class DocumentSession: ObservableObject, Identifiable {
     }
 
     func exportData() -> Data? {
-        ink.withInkWritten { engine.serialized() }
+        guard let base = engine.serialized() else { return nil }
+        return InkStore.data(base, adding: ink.pending(in: engine.document))
+    }
+
+    /// A separate copy of the PDF with the ink written in, so reading it never
+    /// changes the pages on screen.
+    private func inkedCopy() -> PDFDocument? {
+        guard let base = engine.serialized() else { return nil }
+        return InkStore.copy(of: base, adding: ink.pending(in: engine.document))
     }
 
     /// Saves, then drops the backup of the original unless the save failed.
