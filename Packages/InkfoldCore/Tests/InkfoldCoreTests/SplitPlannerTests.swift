@@ -132,7 +132,11 @@ final class GapPlannerTests: XCTestCase {
     }
 
     func testSingleColumnTextGivesNoColumn() {
-        let lines = (0..<20).map { CGRect(x: 72, y: CGFloat(100 + $0 * 14), width: $0 % 5 == 4 ? 200 : 468, height: 11) }
+        var lines: [CGRect] = []
+        for row in 0..<20 {
+            let width: CGFloat = row % 5 == 4 ? 200 : 468
+            lines.append(CGRect(x: 72, y: CGFloat(100 + row * 14), width: width, height: 11))
+        }
         XCTAssertNil(GapPlanner.column(atX: 120, y: 200, lines: lines, pageWidth: 612))
         XCTAssertNil(GapPlanner.column(atX: 120, y: 200, lines: [], pageWidth: 612))
     }
