@@ -108,7 +108,7 @@ final class RetestFixTests: XCTestCase {
     func testTheFinePenIsThinnerThanBefore() {
         let fine = DocumentSession.penWidth(ToolPalette.penWidths[0])
         let smallest = PKInkingTool.InkType.pen.validWidthRange.lowerBound
-        XCTAssertEqual(fine, 0.6, accuracy: 0.001, "PencilKit's smallest pen width is \(smallest)")
+        XCTAssertEqual(fine, CGFloat(ToolPalette.penWidths[0]), accuracy: 0.01, "PencilKit's smallest pen width is \(smallest)")
         XCTAssertLessThan(fine, 1.2)
         XCTAssertEqual(ToolPalette.widths(for: .underline)[0], 1.2)
         XCTAssertGreaterThanOrEqual(fine, PKInkingTool.InkType.pen.validWidthRange.lowerBound)

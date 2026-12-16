@@ -109,10 +109,16 @@ final class GapPlannerTests: XCTestCase {
         }
     }
 
-    func testAMiddleColumnLeavesBothSidesInPlace() {
+    func testAMiddleColumnLeavesBothSidesInPlace() throws {
         let plan = GapPlanner.plan(pageBox: letter, rotation: 0, atDisplayY: 300, height: 120, column: 200...400)
         XCTAssertEqual(plan.pieces.count, 4)
-        XCTAssertEqual(plan.pieces.filter { $0.translation != .zero }.count, 1)
+        let old = PageSpaceMapper(pageBox: letter, rotation: 0)
+        for (point, expectedY) in [(CGPoint(x: 100, y: 500), 500.0), (CGPoint(x: 300, y: 500), 620.0), (CGPoint(x: 500, y: 500), 500.0)] {
+            let pdf = old.toPDF(point)
+            let index = try XCTUnwrap(SplitPlanner.outputIndex(for: CGRect(origin: pdf, size: .zero), in: plan.pieces))
+            let moved = CGPoint(x: pdf.x + plan.pieces[index].translation.x, y: pdf.y + plan.pieces[index].translation.y)
+            XCTAssertEqual(Double(plan.mapper.toDisplay(moved).y), expectedY, accuracy: 1e-6, "point \(point)")
+        }
     }
 
     func testFullWidthContentBelowTheColumnsMovesAsOnePiece() throws {

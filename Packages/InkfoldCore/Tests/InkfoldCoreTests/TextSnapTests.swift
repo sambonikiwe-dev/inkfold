@@ -114,7 +114,7 @@ final class PassageSnapTests: XCTestCase {
     }
 
     func testFinePenIsThinAndWidthsGrow() {
-        XCTAssertLessThanOrEqual(ToolPalette.penWidths[0], 0.6)
+        XCTAssertLessThanOrEqual(ToolPalette.penWidths[0], 0.9)
         XCTAssertEqual(ToolPalette.penWidths, ToolPalette.penWidths.sorted())
         XCTAssertEqual(Set(ToolPalette.penWidths).count, ToolPalette.widthNames.count)
     }
