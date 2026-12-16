@@ -76,6 +76,33 @@ final class PassageTagTests: XCTestCase {
         XCTAssertNotNil(session.lastHighlight)
     }
 
+    func testAMarginStrokeOnATwoColumnPageStaysInItsColumn() throws {
+        let data = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: TestPDFs.letter)).pdfData { context in
+            context.beginPage()
+            let left = ["Left column first line", "left column second line", "left column third line"]
+            let right = ["Right column first line", "right column second line", "right column third line"]
+            for index in 0..<3 {
+                let y = 100 + CGFloat(index) * 30
+                (left[index] as NSString).draw(at: CGPoint(x: 60, y: y), withAttributes: [.font: UIFont.systemFont(ofSize: 16)])
+                (right[index] as NSString).draw(at: CGPoint(x: 340, y: y), withAttributes: [.font: UIFont.systemFont(ofSize: 16)])
+            }
+        }
+        let url = folder.appendingPathComponent("Columns.pdf")
+        try data.write(to: url)
+        let file = DocumentFile(url: url)
+        let session = try DocumentSession(file: file, data: file.read(), recordID: UUID(), startPage: 0)
+        let page = try XCTUnwrap(session.engine.document.page(at: 0))
+        session.tool = .highlighter
+        let margin = TestPDFs.stroke(from: CGPoint(x: 44, y: 98), to: CGPoint(x: 46, y: 182))
+        try XCTUnwrap(session.textSnap(for: margin, on: page), "The margin stroke didn't find the passage")()
+
+        let marked = highlights(on: page)
+        XCTAssertEqual(marked.count, 3, "Highlights: \(marked.map(\.bounds))")
+        XCTAssertTrue(marked.allSatisfy { $0.bounds.maxX < 320 }, "Highlights: \(marked.map(\.bounds))")
+        let text = try XCTUnwrap(session.lastHighlight?.text)
+        XCTAssertFalse(text.contains("Right column"), text)
+    }
+
     func testChangingToolForgetsTheLastHighlight() throws {
         let session = try openSession()
         let page = try XCTUnwrap(session.engine.document.page(at: 0))

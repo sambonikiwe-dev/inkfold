@@ -42,17 +42,39 @@ public enum TextSnap {
         stroke.height >= 24
     }
 
-    /// The indexes of the lines a passage stroke covers: every line whose middle
-    /// lies within the stroke's height. A wide, shallow stroke needs three lines,
-    /// so a slanted highlight over one line of dense text stays one line.
+    /// The indexes of the lines a passage stroke covers: every line in the column
+    /// nearest the stroke whose middle lies within the stroke's height. A wide,
+    /// shallow stroke needs three lines, so a slanted highlight over one line of
+    /// dense text stays one line.
     public static func passageLines(in lines: [CGRect], stroke: CGRect) -> [Int]? {
         guard isPassageStroke(stroke) else { return nil }
         let covered = lines.indices.filter { index in
             let line = lines[index]
             return line.height > 0 && line.midY >= stroke.minY - 3 && line.midY <= stroke.maxY + 3
         }
+        let column = nearestColumn(of: covered, in: lines, to: stroke)
         let needed = isMarkingStroke(stroke) ? 3 : 2
-        return covered.count >= needed ? covered : nil
+        return column.count >= needed ? column : nil
+    }
+
+    /// Groups lines into columns, where lines that overlap side to side share a
+    /// column, and returns the group closest to the stroke, in the given order.
+    static func nearestColumn(of indexes: [Int], in lines: [CGRect], to stroke: CGRect) -> [Int] {
+        var columns: [(span: ClosedRange<CGFloat>, members: [Int])] = []
+        for index in indexes.sorted(by: { lines[$0].minX < lines[$1].minX }) {
+            let line = lines[index]
+            if let last = columns.indices.last, line.minX <= columns[last].span.upperBound {
+                columns[last].span = columns[last].span.lowerBound...max(columns[last].span.upperBound, line.maxX)
+                columns[last].members.append(index)
+            } else {
+                columns.append((line.minX...line.maxX, [index]))
+            }
+        }
+        func distance(_ span: ClosedRange<CGFloat>) -> CGFloat {
+            max(0, span.lowerBound - stroke.maxX, stroke.minX - span.upperBound)
+        }
+        guard let nearest = columns.min(by: { distance($0.span) < distance($1.span) }) else { return [] }
+        return indexes.filter { nearest.members.contains($0) }
     }
 
     /// The index of the line in `lines` that the stroke marks, or nil when it marks none.

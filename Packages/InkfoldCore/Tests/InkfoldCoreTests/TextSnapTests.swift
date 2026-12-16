@@ -83,4 +83,33 @@ final class PassageSnapTests: XCTestCase {
         XCTAssertNil(TextSnap.passageLines(in: lines, stroke: CGRect(x: 50, y: 590, width: 4, height: 30)), "One line is not a passage")
         XCTAssertNil(TextSnap.passageLines(in: lines, stroke: CGRect(x: 72, y: 655, width: 300, height: 30)), "A slanted highlight over two lines stays a line highlight")
     }
+
+    func testAMarginLineStaysInItsColumn() {
+        let twoColumns = [
+            CGRect(x: 50, y: 680, width: 240, height: 14),
+            CGRect(x: 320, y: 680, width: 240, height: 14),
+            CGRect(x: 50, y: 660, width: 240, height: 14),
+            CGRect(x: 320, y: 660, width: 240, height: 14),
+            CGRect(x: 50, y: 640, width: 120, height: 14),
+            CGRect(x: 320, y: 640, width: 240, height: 14)
+        ]
+        let leftMargin = CGRect(x: 36, y: 636, width: 4, height: 60)
+        XCTAssertEqual(TextSnap.passageLines(in: twoColumns, stroke: leftMargin), [0, 2, 4])
+        let rightMargin = CGRect(x: 572, y: 636, width: 4, height: 60)
+        XCTAssertEqual(TextSnap.passageLines(in: twoColumns, stroke: rightMargin), [1, 3, 5])
+        let gutterBesideRight = CGRect(x: 306, y: 636, width: 4, height: 60)
+        XCTAssertEqual(TextSnap.passageLines(in: twoColumns, stroke: gutterBesideRight), [1, 3, 5])
+        let dragInLeft = CGRect(x: 80, y: 636, width: 180, height: 60)
+        XCTAssertEqual(TextSnap.passageLines(in: twoColumns, stroke: dragInLeft), [0, 2, 4])
+    }
+
+    func testARaggedSingleColumnStaysTogether() {
+        let ragged = [
+            CGRect(x: 72, y: 680, width: 400, height: 14),
+            CGRect(x: 72, y: 660, width: 180, height: 14),
+            CGRect(x: 90, y: 640, width: 380, height: 14)
+        ]
+        let rightMargin = CGRect(x: 520, y: 636, width: 4, height: 60)
+        XCTAssertEqual(TextSnap.passageLines(in: ragged, stroke: rightMargin), [0, 1, 2])
+    }
 }
