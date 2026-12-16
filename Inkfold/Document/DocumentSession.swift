@@ -121,7 +121,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     }
     @Published private(set) var copyState: CopyState
     @Published private(set) var spacePlacement: SpacePlacement = .idle
-    private var spaceColumn: ClosedRange<Double>?
+    private var spaceColumn: (range: ClosedRange<Double>, end: Double)?
     @Published private(set) var lastHighlight: LastHighlight?
 
     private let file: DocumentFile
@@ -577,7 +577,9 @@ final class DocumentSession: ObservableObject, Identifiable {
             return Double(line.maxX) > column.lowerBound && Double(line.minX) < column.upperBound
         }.map { Double($0.minY)...Double($0.maxY) }
         let y = GapPlanner.snap(Double(displayY), pageHeight: Double(size.height), avoiding: avoiding)
-        spaceColumn = column
+        spaceColumn = column.map { column in
+            (column, GapPlanner.columnEnd(below: y, column: column, lines: lines, pageWidth: Double(size.width), pageHeight: Double(size.height)))
+        }
         insertSpace(onPage: index, atDisplayY: CGFloat(y), lines: GapPlanner.linesPerStep, total: GapPlanner.linesPerStep)
     }
 
@@ -593,8 +595,11 @@ final class DocumentSession: ObservableObject, Identifiable {
         let column = spaceColumn
         var added = false
         editPages(keepingViewAt: (index, y)) { engine in
-            added = engine.insertGap(atPage: index, displayY: y, height: height, column: column, style: style)
+            added = engine.insertGap(atPage: index, displayY: y, height: height, column: column?.range, columnEnd: column?.end, style: style)
             return added
+        }
+        if added, let column {
+            spaceColumn = (column.range, column.end + Double(height))
         }
         spacePlacement = added ? .added(pageIndex: index, endY: y + height, lines: total) : .idle
         applyToolToOverlays()

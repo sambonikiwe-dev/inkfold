@@ -38,9 +38,10 @@ final class RetestFixTests: XCTestCase {
     func testSpaceOnATwoColumnPageOpensOnlyInTheTappedColumn() throws {
         let session = try openTwoColumnSession()
         let page = try XCTUnwrap(session.engine.document.page(at: 0))
-        let left = TestPDFs.stroke(from: CGPoint(x: 80, y: 360), to: CGPoint(x: 250, y: 370))
-        let right = TestPDFs.stroke(from: CGPoint(x: 360, y: 360), to: CGPoint(x: 520, y: 370))
-        session.inkDidChange(on: page, drawing: PKDrawing(strokes: [left, right]))
+        let left = TestPDFs.stroke(from: CGPoint(x: 80, y: 276), to: CGPoint(x: 250, y: 284))
+        let right = TestPDFs.stroke(from: CGPoint(x: 360, y: 276), to: CGPoint(x: 520, y: 284))
+        let footer = TestPDFs.stroke(from: CGPoint(x: 200, y: 600), to: CGPoint(x: 420, y: 610))
+        session.inkDidChange(on: page, drawing: PKDrawing(strokes: [left, right, footer]))
 
         session.addSpace(onPage: 0, atDisplayY: 250, displayX: 450)
         guard case .added(0, _, 5) = session.spacePlacement else {
@@ -48,16 +49,26 @@ final class RetestFixTests: XCTestCase {
         }
         var grown = try XCTUnwrap(session.engine.document.page(at: 0))
         XCTAssertEqual(grown.inkfoldMapper.displaySize.height, TestPDFs.letter.height + 120, accuracy: 0.5)
-        var strokes = session.ink.lift(grown).strokes.sorted { $0.renderBounds.minX < $1.renderBounds.minX }
-        XCTAssertEqual(strokes.count, 2)
+        var strokes = sortedStrokes(on: grown, in: session)
+        XCTAssertEqual(strokes.count, 3)
         assertRect(strokes[0].renderBounds, left.renderBounds, tolerance: 4)
         assertRect(strokes[1].renderBounds, right.renderBounds.offsetBy(dx: 0, dy: 120), tolerance: 4)
+        assertRect(strokes[2].renderBounds, footer.renderBounds.offsetBy(dx: 0, dy: 120), tolerance: 4)
 
         session.addMoreSpace()
         grown = try XCTUnwrap(session.engine.document.page(at: 0))
-        strokes = session.ink.lift(grown).strokes.sorted { $0.renderBounds.minX < $1.renderBounds.minX }
+        strokes = sortedStrokes(on: grown, in: session)
         assertRect(strokes[0].renderBounds, left.renderBounds, tolerance: 4)
         assertRect(strokes[1].renderBounds, right.renderBounds.offsetBy(dx: 0, dy: 240), tolerance: 4)
+        assertRect(strokes[2].renderBounds, footer.renderBounds.offsetBy(dx: 0, dy: 240), tolerance: 4)
+    }
+
+    /// Strokes ordered left column, right column, then the full-width one below.
+    private func sortedStrokes(on page: PDFPage, in session: DocumentSession) -> [PKStroke] {
+        session.ink.lift(page).strokes.sorted { first, second in
+            let a = first.renderBounds, b = second.renderBounds
+            return abs(a.minY - b.minY) > 200 ? a.minY < b.minY : a.minX < b.minX
+        }
     }
 
     func testSpaceOnASingleColumnPageStillSpansThePage() throws {
@@ -96,7 +107,10 @@ final class RetestFixTests: XCTestCase {
 
     func testTheFinePenIsThinnerThanBefore() {
         let fine = DocumentSession.penWidth(ToolPalette.penWidths[0])
+        let smallest = PKInkingTool.InkType.pen.validWidthRange.lowerBound
+        XCTAssertEqual(fine, 0.6, accuracy: 0.001, "PencilKit's smallest pen width is \(smallest)")
         XCTAssertLessThan(fine, 1.2)
+        XCTAssertEqual(ToolPalette.widths(for: .underline)[0], 1.2)
         XCTAssertGreaterThanOrEqual(fine, PKInkingTool.InkType.pen.validWidthRange.lowerBound)
         XCTAssertLessThan(fine, DocumentSession.penWidth(ToolPalette.penWidths[1]))
     }

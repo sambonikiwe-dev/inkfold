@@ -115,6 +115,38 @@ final class GapPlannerTests: XCTestCase {
         XCTAssertEqual(plan.pieces.filter { $0.translation != .zero }.count, 1)
     }
 
+    func testFullWidthContentBelowTheColumnsMovesAsOnePiece() throws {
+        let plan = GapPlanner.plan(pageBox: letter, rotation: 0, atDisplayY: 300, height: 120, column: 306...612, columnEnd: 500)
+        XCTAssertEqual(plan.pieces.count, 4)
+        let old = PageSpaceMapper(pageBox: letter, rotation: 0)
+        let cases: [(CGPoint, Double)] = [
+            (CGPoint(x: 100, y: 400), 400),
+            (CGPoint(x: 400, y: 400), 520),
+            (CGPoint(x: 300, y: 700), 820),
+            (CGPoint(x: 100, y: 700), 820)
+        ]
+        for (point, expectedY) in cases {
+            let pdf = old.toPDF(point)
+            let index = try XCTUnwrap(SplitPlanner.outputIndex(for: CGRect(origin: pdf, size: .zero), in: plan.pieces))
+            let moved = CGPoint(x: pdf.x + plan.pieces[index].translation.x, y: pdf.y + plan.pieces[index].translation.y)
+            XCTAssertEqual(Double(plan.mapper.toDisplay(moved).y), expectedY, accuracy: 1e-6, "point \(point)")
+        }
+    }
+
+    func testTheColumnBlockEndsAtAFullWidthLine() {
+        var lines: [CGRect] = []
+        for row in 0..<10 {
+            let y = CGFloat(100 + row * 14)
+            lines.append(CGRect(x: 50, y: y, width: 240, height: 11))
+            lines.append(CGRect(x: 322, y: y, width: 240, height: 11))
+        }
+        let pageNumber = CGRect(x: 296, y: 750, width: 20, height: 10)
+        XCTAssertEqual(GapPlanner.columnEnd(below: 150, column: 306...612, lines: lines + [pageNumber], pageWidth: 612, pageHeight: 792), 237 + 4, accuracy: 1e-6)
+        let heading = CGRect(x: 50, y: 200, width: 512, height: 16)
+        XCTAssertEqual(GapPlanner.columnEnd(below: 150, column: 306...612, lines: lines + [heading], pageWidth: 612, pageHeight: 792), 199, accuracy: 1e-6)
+        XCTAssertEqual(GapPlanner.columnEnd(below: 300, column: 306...612, lines: lines, pageWidth: 612, pageHeight: 792), 300)
+    }
+
     func testTwoColumnTextGivesTheTappedColumn() throws {
         var lines: [CGRect] = []
         for row in 0..<20 {

@@ -110,8 +110,9 @@ public enum GapPlanner {
 
     /// Plans a band `height` points tall starting at `y` in display space, which
     /// is clamped to the page. With a `column`, a display-space x range, only that
-    /// column gets the band and moves down; the rest of the page stays put.
-    public static func plan(pageBox: CGRect, rotation: Int, atDisplayY y: Double, height: Double, column: ClosedRange<Double>? = nil) -> GapPlan {
+    /// column moves down as far as `columnEnd`; everything below `columnEnd`
+    /// moves down as one piece, and the rest of the columns stay put.
+    public static func plan(pageBox: CGRect, rotation: Int, atDisplayY y: Double, height: Double, column: ClosedRange<Double>? = nil, columnEnd: Double? = nil) -> GapPlan {
         let old = PageSpaceMapper(pageBox: pageBox, rotation: rotation)
         let width = Double(old.displaySize.width)
         let oldHeight = Double(old.displaySize.height)
@@ -119,26 +120,36 @@ public enum GapPlanner {
         let band = max(height, 0)
         let left = min(max(column?.lowerBound ?? 0, 0), width)
         let right = max(min(column?.upperBound ?? width, width), left)
+        let end = column == nil ? cut : min(max(columnEnd ?? oldHeight, cut), oldHeight)
         let newDisplay = CGSize(width: width, height: oldHeight + band)
         let new = PageSpaceMapper(pageBox: CGRect(origin: .zero, size: old.pdfSize(forDisplaySize: newDisplay)), rotation: old.rotation)
         let writingArea = CGRect(x: left, y: cut, width: right - left, height: band)
         var pieces: [SplitOutput] = []
-        if cut > 0 {
-            pieces.append(piece(old: old, new: new, region: CGRect(x: 0, y: 0, width: width, height: cut), shift: 0, writingArea: writingArea))
+        func add(_ region: CGRect, shift: Double) {
+            guard region.width > 0, region.height > 0 else { return }
+            pieces.append(piece(old: old, new: new, region: region, shift: shift, writingArea: writingArea))
         }
-        if cut < oldHeight {
-            let below = oldHeight - cut
-            if right > left {
-                pieces.append(piece(old: old, new: new, region: CGRect(x: left, y: cut, width: right - left, height: below), shift: band, writingArea: writingArea))
-            }
-            if left > 0 {
-                pieces.append(piece(old: old, new: new, region: CGRect(x: 0, y: cut, width: left, height: below), shift: 0, writingArea: writingArea))
-            }
-            if right < width {
-                pieces.append(piece(old: old, new: new, region: CGRect(x: right, y: cut, width: width - right, height: below), shift: 0, writingArea: writingArea))
-            }
-        }
+        add(CGRect(x: 0, y: 0, width: width, height: cut), shift: 0)
+        add(CGRect(x: left, y: cut, width: right - left, height: end - cut), shift: band)
+        add(CGRect(x: 0, y: cut, width: left, height: end - cut), shift: 0)
+        add(CGRect(x: right, y: cut, width: width - right, height: end - cut), shift: 0)
+        add(CGRect(x: 0, y: end, width: width, height: oldHeight - end), shift: band)
         return GapPlan(pageBox: new.pageBox, rotation: old.rotation, pieces: pieces, writingArea: writingArea)
+    }
+
+    /// Where a column's block of text ends below `y`: just above the first
+    /// printed line that crosses the column's edge, such as a heading or a
+    /// centred page number, or just below the last line set in columns.
+    public static func columnEnd(below y: Double, column: ClosedRange<Double>, lines: [CGRect], pageWidth: Double, pageHeight: Double) -> Double {
+        func crosses(_ line: CGRect, _ edge: Double) -> Bool {
+            edge > 0 && edge < pageWidth && Double(line.minX) < edge - 1 && Double(line.maxX) > edge + 1
+        }
+        let below = lines.filter { $0.height > 0 && Double($0.minY) >= y - 0.5 }
+        let crossing = below.filter { crosses($0, column.lowerBound) || crosses($0, column.upperBound) }
+        let stop = crossing.map { Double($0.minY) }.min() ?? pageHeight
+        let lastLine = below.filter { Double($0.maxY) <= stop }.map { Double($0.maxY) }.max()
+        guard let lastLine else { return y }
+        return min(max(min(lastLine + 4, stop - 1), y), pageHeight)
     }
 
     /// The column a tap at (`x`, `y`) falls in, as a display-space x range that

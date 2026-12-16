@@ -68,6 +68,7 @@ public struct ToolPalette: Codable, Equatable {
     public static let highlighterColourNames = ["Yellow", "Green", "Pink", "Blue"]
     public static let widthNames = ["Fine", "Medium", "Bold"]
     public static let penWidths: [Double] = [0.6, 2.2, 3.6]
+    public static let underlineWidths: [Double] = [1.2, 2.2, 3.6]
     public static let highlighterWidths: [Double] = [10, 16, 24]
     public static let eraserWidths: [Double] = [8, 16, 32]
 
@@ -95,6 +96,7 @@ public struct ToolPalette: Codable, Equatable {
         switch tool {
         case .highlighter: return highlighterWidths
         case .eraser: return eraserWidths
+        case .underline: return underlineWidths
         default: return penWidths
         }
     }
