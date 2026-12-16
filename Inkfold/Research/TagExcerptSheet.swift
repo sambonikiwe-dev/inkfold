@@ -49,13 +49,13 @@ struct TagExcerptSheet: View {
                         }
                     }
                     HStack {
-                        TextField("New construct", text: $newConstruct)
+                        TextField("New theme", text: $newConstruct)
                             .onSubmit(addConstruct)
                         Button("Add", action: addConstruct)
                             .disabled(newConstruct.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 } header: {
-                    Text("Constructs in \(project?.name ?? "this project")")
+                    Text("Themes in \(project?.name ?? "this project")")
                 }
                 Section("Subtopic") {
                     TextField("Subtopic", text: $excerpt.subtopic)
