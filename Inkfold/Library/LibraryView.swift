@@ -11,7 +11,8 @@ struct LibraryView: View {
     @ObservedObject private var ads = AdsController.shared
     @State private var query = ""
     @State private var showsImporter = false
-    @State private var showsResearch = false
+    @State private var showsThemes = false
+    @State private var excerptPlace: ExcerptPlace?
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
 
@@ -65,9 +66,9 @@ struct LibraryView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        showsResearch = true
+                        showsThemes = true
                     } label: {
-                        Label("Research", systemImage: "books.vertical")
+                        NamedBarLabel(title: "Themes", systemImage: "books.vertical")
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
@@ -91,10 +92,8 @@ struct LibraryView: View {
                     }
                 }
             }
-            .sheet(isPresented: $showsResearch) {
-                ResearchBoardView { excerpt in
-                    model.open(recordID: excerpt.documentID, page: excerpt.pageIndex)
-                }
+            .fullScreenCover(isPresented: $showsThemes, onDismiss: openExcerptPlace) {
+                ResearchBoardView(backTitle: "Library") { excerptPlace = $0 }
             }
             .fileImporter(isPresented: $showsImporter, allowedContentTypes: [.pdf]) { result in
                 switch result {
@@ -112,9 +111,11 @@ struct LibraryView: View {
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
             }
         }
-        .fullScreenCover(item: $model.openSession) { session in
+        .fullScreenCover(item: $model.openSession, onDismiss: model.openNext) { session in
             ReaderView(session: session) {
                 model.close(session)
+            } onOpenOther: { place in
+                model.close(session, thenOpen: place.recordID, page: place.page)
             }
         }
         .alert(
@@ -150,7 +151,13 @@ struct LibraryView: View {
 
     /// The consent form waits until the Library itself is on screen, so it never covers a document.
     private var consentFormMayAppear: Bool {
-        bannerEligible && model.openSession == nil && !model.isOpening
+        bannerEligible && model.openSession == nil && !model.isOpening && !showsThemes
+    }
+
+    private func openExcerptPlace() {
+        guard let place = excerptPlace else { return }
+        excerptPlace = nil
+        model.open(recordID: place.recordID, page: place.page)
     }
 
     private func openSampleForScreenTests() {

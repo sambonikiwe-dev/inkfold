@@ -308,11 +308,65 @@ final class InkfoldUITests: XCTestCase {
         }
     }
 
-    func testResearchBoardOpensFromTheLibrary() {
-        let app = launch(withSample: false)
-        press(app.buttons["Research"])
-        if !app.staticTexts["No research project yet"].waitForExistence(timeout: 10) && !app.buttons["Codebook"].exists {
-            XCTFail("The research board didn't open. Screen:\n\(app.debugDescription)")
+    /// Opens the Library with four sample PDFs that have tagged and untagged highlights.
+    private func openThemes() -> XCUIApplication {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        let app = launch(withSample: false, extraArguments: ["-InkfoldThemesSample"])
+        press(app.buttons["Themes"])
+        if !app.buttons["Theme list AI usage depth"].waitForExistence(timeout: 15) {
+            XCTFail("The themes page didn't open. Screen:\n\(app.debugDescription)")
         }
+        return app
+    }
+
+    func testThemesPageShowsThemesExcerptsAndTagsSideBySide() {
+        let app = openThemes()
+        press(app.buttons["Theme list AI usage depth"])
+        XCTAssertTrue(app.staticTexts["4 excerpts from 3 PDFs"].waitForExistence(timeout: 10), "Screen:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["New theme"].exists)
+        XCTAssertTrue(app.buttons["Save tags"].exists)
+        XCTAssertTrue(app.buttons["Checkbox AI usage depth"].isSelected)
+        XCTAssertFalse(app.buttons["Checkbox Adoption barriers"].isSelected)
+        press(app.buttons["Subtopic filter Measurement"])
+        XCTAssertTrue(app.staticTexts["My note: Possible measure. Check the scale they used."].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons.matching(identifier: "Open in PDF").count, 1)
+    }
+
+    func testAnUntaggedHighlightCanBeTaggedFromThePage() {
+        let app = openThemes()
+        press(app.buttons["Theme list Untagged highlights"])
+        XCTAssertTrue(app.staticTexts["2 highlights from 2 PDFs"].waitForExistence(timeout: 20), "Screen:\n\(app.debugDescription)")
+        press(app.buttons["Checkbox Adoption barriers"])
+        press(app.buttons["Save tags"])
+        XCTAssertTrue(app.staticTexts["1 highlight from 1 PDF"].waitForExistence(timeout: 10), "Screen:\n\(app.debugDescription)")
+    }
+
+    func testAnExcerptOpensItsPDFAndThePageOpensFromThere() {
+        let app = openThemes()
+        press(app.buttons["Theme list Adoption barriers"])
+        press(app.buttons["Open in PDF"])
+        if !app.buttons["Done"].waitForExistence(timeout: 30) {
+            XCTFail("The PDF didn't open. Screen:\n\(app.debugDescription)")
+        }
+        let onPage = expectation(for: NSPredicate(format: "value == '2 of 5'"), evaluatedWith: app.buttons["Go to page"])
+        wait(for: [onPage], timeout: 10)
+        let themesInReader = app.navigationBars["Adoption interviews.pdf"].buttons["Themes"]
+        press(themesInReader)
+        press(app.buttons["Theme list Planning horizon"])
+        press(app.buttons["Back to PDF"])
+        XCTAssertTrue(app.buttons["Highlighter"].waitForExistence(timeout: 10))
+        press(themesInReader)
+        press(app.buttons["Theme list Planning horizon"])
+        press(app.buttons["Open in PDF"].firstMatch)
+        XCTAssertTrue(app.navigationBars["Planning horizon study.pdf"].waitForExistence(timeout: 30), "The other PDF didn't open. Screen:\n\(app.debugDescription)")
+    }
+
+    func testThemesPageOpensFromTheLibraryAndGoesBack() {
+        let app = launch(withSample: false)
+        press(app.buttons["Themes"])
+        XCTAssertTrue(app.buttons["Library"].waitForExistence(timeout: 10), "The themes page didn't open. Screen:\n\(app.debugDescription)")
+        press(app.buttons["Library"])
+        XCTAssertTrue(app.buttons["Open PDF"].firstMatch.waitForExistence(timeout: 10))
     }
 }

@@ -1,7 +1,7 @@
 import InkfoldCore
 import SwiftUI
 
-/// Tags a passage with constructs, a subtopic and a note. New constructs can be
+/// Tags a passage with themes, a subtopic and a note. New themes can be
 /// added on the spot, so the codebook can grow while reading.
 struct TagExcerptSheet: View {
     @ObservedObject var store: ResearchStore = .shared
@@ -118,16 +118,7 @@ struct TagExcerptSheet: View {
     }
 
     private func save() {
-        let trimmedSubtopic = excerpt.subtopic.trimmingCharacters(in: .whitespacesAndNewlines)
-        excerpt.subtopic = trimmedSubtopic
-        store.updateProject(projectID) { project in
-            project.save(excerpt)
-            if !trimmedSubtopic.isEmpty {
-                for id in excerpt.constructIDs {
-                    project.addSubtopic(trimmedSubtopic, to: id)
-                }
-            }
-        }
+        store.save(excerpt, in: projectID)
         dismiss()
     }
 }

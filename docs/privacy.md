@@ -26,7 +26,8 @@ Inkfold keeps a few things on your device only:
 - a backup copy of a PDF while it's open, deleted after a good save;
 - your tool, colour and Pencil settings;
 - page templates you save;
-- research projects, codebooks and tagged excerpts.
+- research projects, codebooks and tagged excerpts;
+- the text of the highlights in your Library's PDFs, so the Themes page can list them. Removing a PDF from the Library deletes its list.
 
 Deleting Inkfold deletes all of these.
 

@@ -149,6 +149,14 @@ public struct LibraryIndex: Codable, Equatable {
         records.first { $0.id == id }
     }
 
+    /// The file an excerpt came from. A file taken off the list and opened again
+    /// gets a new id, so its name is tried when only one file has it.
+    public func record(for excerpt: Excerpt) -> DocumentRecord? {
+        if let exact = record(excerpt.documentID) { return exact }
+        let named = records.filter { $0.displayName == excerpt.documentName }
+        return named.count == 1 ? named.first : nil
+    }
+
     public var recents: [DocumentRecord] {
         records.sorted { $0.lastOpened > $1.lastOpened }
     }
