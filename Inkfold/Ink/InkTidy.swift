@@ -142,22 +142,22 @@ extension DocumentSession {
     }
 
     /// Works out the tidied ink away from the main thread, so the screen never
-    /// waits for it. If the page changed or `canApply` says no by then, the result
-    /// is dropped and `completion` gets nil.
+    /// waits for it. If the ink changed, tidying was cancelled or `canApply` says no
+    /// by then, the result is dropped and `completion` gets nil.
     private func tidy(
         _ page: PDFPage,
         using work: @escaping (PKDrawing) -> InkTidy.Outcome,
         canApply: @escaping () -> Bool,
         completion: @escaping (Int?) -> Void
     ) {
+        guard let ticket = autoTidy.ticket(for: page) else { return completion(nil) }
         let before = ink.lift(page)
-        let version = autoTidy.version(of: page)
         let structure = structureVersion
         DispatchQueue.global(qos: .userInitiated).async {
             let outcome = work(before)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                guard canApply(), self.autoTidy.version(of: page) == version, self.structureVersion == structure else {
+                guard canApply(), self.autoTidy.ticket(for: page) == ticket, self.structureVersion == structure else {
                     completion(nil)
                     return
                 }

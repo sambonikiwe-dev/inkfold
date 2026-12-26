@@ -13,12 +13,21 @@ final class AutoTidy {
         var strokes: Set<Date>
     }
 
+    /// Permission to change a page's ink, good until the ink changes or tidying
+    /// is cancelled.
+    struct Ticket: Equatable {
+        fileprivate let edits: Int
+        fileprivate let round: Int
+    }
+
     weak var session: DocumentSession?
     var pause: TimeInterval = 1
     private(set) var isPenDown = false
     private var waiting: [ObjectIdentifier: Waiting] = [:]
     private var settled: Set<Date> = []
     private var edits: [ObjectIdentifier: Int] = [:]
+    private var round = 0
+    private var isStopped = false
     private var timer: DispatchWorkItem?
 
     func penDown() {
@@ -32,7 +41,7 @@ final class AutoTidy {
     }
 
     func strokesAdded(_ strokes: [PKStroke], on page: PDFPage) {
-        guard let session, session.tidiesAsYouWrite, session.tool == .pen else { return }
+        guard !isStopped, let session, session.tidiesAsYouWrite, session.tool == .pen else { return }
         let new = strokes.map(\.path.creationDate).filter { !settled.contains($0) }
         guard !new.isEmpty else { return }
         waiting[ObjectIdentifier(page), default: Waiting(page: page, strokes: [])].strokes.formUnion(new)
@@ -50,14 +59,23 @@ final class AutoTidy {
         edits[ObjectIdentifier(page), default: 0] += 1
     }
 
-    /// Goes up whenever the ink on `page` changes, to spot results that come late.
-    func version(of page: PDFPage) -> Int {
-        edits[ObjectIdentifier(page)] ?? 0
+    /// A result may only be used while the ticket taken before the work still
+    /// matches a new one. There are none once the document is closing.
+    func ticket(for page: PDFPage) -> Ticket? {
+        isStopped ? nil : Ticket(edits: edits[ObjectIdentifier(page)] ?? 0, round: round)
     }
 
-    func forgetWaiting() {
+    /// Leaves waiting strokes as written and drops any result still being worked out.
+    func cancel() {
         timer?.cancel()
         waiting.removeAll()
+        round += 1
+    }
+
+    /// Cancels for good, because the document is closing.
+    func stop() {
+        cancel()
+        isStopped = true
     }
 
     private func waitForPause() {

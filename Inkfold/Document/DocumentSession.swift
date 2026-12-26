@@ -77,7 +77,13 @@ final class DocumentSession: ObservableObject, Identifiable {
     @Published private(set) var saveState: SaveState = .saved
     @Published private(set) var pageCount: Int
     @Published private(set) var structureVersion = 0
-    @Published var currentPageIndex: Int
+    @Published var currentPageIndex: Int {
+        didSet {
+            if currentPageIndex != oldValue {
+                autoTidy.cancel()
+            }
+        }
+    }
     @Published var hasTextSelection = false
     @Published var noteDraft: NoteDraft?
     @Published var tool: MarkupTool = .pen {
@@ -113,7 +119,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     @Published var tidyMessage: String?
     @Published var tidiesAsYouWrite: Bool {
         didSet {
-            autoTidy.forgetWaiting()
+            autoTidy.cancel()
             Preferences.tidiesAsYouWrite = tidiesAsYouWrite
         }
     }
@@ -876,8 +882,18 @@ final class DocumentSession: ObservableObject, Identifiable {
         return InkStore.copy(of: base, adding: ink.pending(in: engine.document))
     }
 
+    /// Keeps the ink as written when the app stops being active, and saves it once
+    /// the app is in the background.
+    func leaveApp(inBackground: Bool) {
+        autoTidy.cancel()
+        if inBackground {
+            saveNow()
+        }
+    }
+
     /// Saves, then drops the backup of the original unless the save failed.
     func close(completion: @escaping () -> Void) {
+        autoTidy.stop()
         ink.settleAll()
         saveNow { [weak self] in
             guard let self else { return completion() }

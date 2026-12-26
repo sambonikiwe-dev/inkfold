@@ -19,9 +19,9 @@ final class InkTidyTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: "tidiesAsYouWrite")
     }
 
-    private func openSession() throws -> DocumentSession {
+    private func openSession(pages: Int = 1) throws -> DocumentSession {
         let url = folder.appendingPathComponent("Notes.pdf")
-        try TestPDFs.data(pages: 1).write(to: url)
+        try TestPDFs.data(pages: pages).write(to: url)
         let file = DocumentFile(url: url)
         return try DocumentSession(file: file, data: file.read(), recordID: UUID(), startPage: 0)
     }
@@ -82,8 +82,8 @@ final class InkTidyTests: XCTestCase {
         }
     }
 
-    private func openWritingSession() throws -> (DocumentSession, PDFPage) {
-        let session = try openSession()
+    private func openWritingSession(pages: Int = 1) throws -> (DocumentSession, PDFPage) {
+        let session = try openSession(pages: pages)
         session.tool = .pen
         session.tidiesAsYouWrite = true
         session.autoTidy.pause = 0.2
@@ -252,6 +252,67 @@ final class InkTidyTests: XCTestCase {
         for (before, after) in zip(first.strokes, session.ink.lift(page).strokes) {
             assertRect(after.renderBounds, before.renderBounds, tolerance: 0.01)
         }
+    }
+
+    /// How uneven the writing in the saved file is, read back as a new document.
+    private func savedSpread(degrees: CGFloat) throws -> CGFloat {
+        let saved = try XCTUnwrap(PDFDocument(url: folder.appendingPathComponent("Notes.pdf")))
+        let page = try XCTUnwrap(saved.page(at: 0))
+        let strokes = InkStore().lift(page).strokes
+        XCTAssertEqual(strokes.count, 9)
+        return spread(of: strokes, degrees: degrees)
+    }
+
+    func testClosingRightAfterWritingSavesTheOriginalInk() throws {
+        let (session, page) = try openWritingSession()
+        let strokes = writing(degrees: 0, at: CGPoint(x: 100, y: 300))
+        write(strokes, on: page, in: session)
+        var isClosed = false
+        session.close { isClosed = true }
+        XCTAssertTrue(wait { isClosed })
+        session.autoTidy.strokesAdded(strokes, on: page)
+        session.autoTidy.penUp()
+        pass(0.8)
+        XCTAssertFalse(session.undoManager.canUndo, "Closing didn't stop the tidy")
+        XCTAssertEqual(session.saveState, .saved)
+        XCTAssertEqual(try savedSpread(degrees: 0), spread(of: strokes, degrees: 0), accuracy: 0.5)
+    }
+
+    func testATidyStillRunningAtCloseIsDropped() throws {
+        let (session, page) = try openWritingSession()
+        let strokes = writing(degrees: 0, at: CGPoint(x: 100, y: 300))
+        session.inkDidChange(on: page, drawing: PKDrawing(strokes: strokes))
+        session.tidyNewStrokes(Set(strokes.map(\.path.creationDate)), on: page)
+        var isClosed = false
+        session.close { isClosed = true }
+        XCTAssertTrue(wait { isClosed })
+        pass(0.8)
+        XCTAssertFalse(session.undoManager.canUndo, "The tidy changed ink in a closed document")
+        XCTAssertEqual(try savedSpread(degrees: 0), spread(of: strokes, degrees: 0), accuracy: 0.5)
+    }
+
+    func testLeavingTheAppSavesTheOriginalInk() throws {
+        let (session, page) = try openWritingSession()
+        let strokes = writing(degrees: 0, at: CGPoint(x: 100, y: 300))
+        write(strokes, on: page, in: session)
+        let original = session.ink.lift(page)
+        session.tidyNewStrokes(Set(strokes.map(\.path.creationDate)), on: page)
+        session.leaveApp(inBackground: true)
+        XCTAssertTrue(wait { session.saveState == .saved })
+        pass(0.8)
+        XCTAssertEqual(session.ink.lift(page), original)
+        XCTAssertFalse(session.undoManager.canUndo)
+        XCTAssertEqual(try savedSpread(degrees: 0), spread(of: strokes, degrees: 0), accuracy: 0.5)
+    }
+
+    func testTurningThePageLeavesTheInkAsWritten() throws {
+        let (session, page) = try openWritingSession(pages: 2)
+        write(writing(degrees: 0, at: CGPoint(x: 100, y: 300)), on: page, in: session)
+        let original = session.ink.lift(page)
+        session.currentPageIndex = 1
+        pass(0.8)
+        XCTAssertEqual(session.ink.lift(page), original)
+        XCTAssertFalse(session.undoManager.canUndo)
     }
 
     private func differs(_ strokes: ArraySlice<PKStroke>, _ others: [PKStroke]) -> Bool {
