@@ -35,9 +35,10 @@ struct ResearchBoardView: View {
 
     var body: some View {
         NavigationStack {
-            GeometryReader { proxy in
+            HStack(spacing: 0) { GeometryReader { proxy in
                 columns(width: proxy.size.width)
             }
+            .frame(maxWidth: UserDefaults.standard.integer(forKey: "PictureWidth") > 0 ? CGFloat(UserDefaults.standard.integer(forKey: "PictureWidth")) : .infinity) }
             .background(Color(.systemGroupedBackground))
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)

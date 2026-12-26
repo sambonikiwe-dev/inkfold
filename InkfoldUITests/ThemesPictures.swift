@@ -31,29 +31,27 @@ final class ThemesPictures: XCTestCase {
         var app = open()
         shot("1-library")
         themes(app)
+        app.buttons["Checkbox Adoption barriers"].tap()
         shot("2-landscape")
-        app.buttons["Theme list Untagged highlights"].tap()
-        shot("3-untagged")
+        app.buttons["Theme list Adoption barriers"].tap()
         app.buttons["Open in PDF"].firstMatch.tap()
+        app.alerts.buttons["Discard"].tap()
         _ = app.buttons["Done"].waitForExistence(timeout: 20)
         shot("4-reader")
-        XCUIDevice.shared.appearance = .dark
-        app = open()
+        app = open(["-PictureDark"])
         themes(app)
         shot("5-dark")
         XCUIDevice.shared.orientation = .portrait
-        shot("6-portrait")
+        app = open(["-PictureWidth", "834"])
+        themes(app)
+        shot("6-two-columns")
         app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'My note'")).firstMatch.tap()
-        shot("7-portrait-tagging")
-        XCUIDevice.shared.appearance = .light
-        app = open(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        shot("7-tagging-sheet")
+        app = open(["-PictureWidth", "500", "-PictureDark"])
         let button = app.buttons["Themes"]
         _ = button.waitForExistence(timeout: 15)
         button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        shot("8-portrait-large-text")
-        XCUIDevice.shared.orientation = .landscapeLeft
-        shot("9-landscape-large-text")
-        XCUIDevice.shared.orientation = .portrait
+        shot("8-one-column")
         XCTFail("Pictures taken")
     }
 }
