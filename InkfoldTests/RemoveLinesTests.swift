@@ -231,7 +231,7 @@ final class RemoveLinesTests: XCTestCase {
         return session.lastHighlight?.text
     }
 
-    func testTheNotesListReadsTheHighlightedWordsOnPagesWithAddedLines() throws {
+    func testHighlightsReadTheirOwnWordsOnPagesWithAddedLines() throws {
         let first = try openSession(columns())
         first.addSpace(onPage: 0, atDisplayY: 170, displayX: 450)
         for words in ["Right column line number 1", "Right column line number 6", "Left column line number 7"] {
@@ -239,6 +239,28 @@ final class RemoveLinesTests: XCTestCase {
         }
         let saved = try openSession(XCTUnwrap(first.exportData()))
         XCTAssertEqual(Set(saved.notesAndHighlights().map(\.text)), ["Right column line number 1", "Right column line number 6", "Left column line number 7"])
+        XCTAssertEqual(Set(HighlightReader.highlights(in: saved.engine.document).map(\.text)), ["Right column line number 1", "Right column line number 6", "Left column line number 7"])
+    }
+
+    func testATaggedHighlightKeepsItsWordsAndTagWhenLinesAreAdded() throws {
+        let session = try openSession(columns())
+        let words = "Right column line number 6"
+        let footer = "A footer that runs across both of the columns"
+        XCTAssertEqual(try highlight(words, in: session), words)
+        XCTAssertEqual(try highlight(footer, in: session), footer)
+        let theme = Construct(name: "Columns", colourHex: "#1E5EFF")
+        let excerpt = Excerpt(documentID: session.recordID, documentName: "Columns.pdf", pageIndex: 0, text: words, constructIDs: [theme.id])
+        let project = ResearchProject(name: "Study", constructs: [theme], excerpts: [excerpt])
+
+        session.addSpace(onPage: 0, atDisplayY: 170, displayX: 450)
+        session.addSpace(onPage: 0, atDisplayY: 170, displayX: 150)
+        let reopened = try openSession(XCTUnwrap(session.exportData()))
+        for document in [session.engine.document, reopened.engine.document] {
+            var index = HighlightIndex()
+            index.set(HighlightReader.highlights(in: document), for: session.recordID, name: "Columns.pdf", modified: nil)
+            XCTAssertEqual(Set(index.documents.flatMap(\.highlights).map(\.text)), [words, footer])
+            XCTAssertEqual(index.untagged(in: project).map(\.text), [footer], "A tagged highlight is listed as untagged")
+        }
     }
 
     /// A page with a large picture, as a scan has, and with or without text.
