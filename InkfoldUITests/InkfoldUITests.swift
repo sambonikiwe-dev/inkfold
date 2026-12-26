@@ -58,12 +58,12 @@ final class InkfoldUITests: XCTestCase {
 
     func testProbe() {
         var report: [String] = []
-        for arguments in [[], ["-probeNoOverlay"], ["-probePlain"], ["-probePlain", "-probeNoOverlay"]] {
+        for arguments in [[], ["-probeFix"], ["-probePlain"]] {
             let app = openSample(extraArguments: arguments)
             sleep(2)
             let target = app.scrollViews.element(boundBy: app.scrollViews.count - 1)
-            for scale in [2.0, 0.6, 1.5] {
-                target.pinch(withScale: scale, velocity: scale > 1 ? 1 : -1)
+            for scale in [2.0, 0.6, 1.5, 3.0] {
+                target.pinch(withScale: scale, velocity: scale == 3 ? 4 : (scale > 1 ? 1 : -1))
                 sleep(2)
             }
             let log = ((app.buttons["Zoom"].value as? String) ?? "").components(separatedBy: " ")

@@ -15,7 +15,24 @@ final class Probe: ObservableObject {
         if log.last != text { log.append(text) }
         DispatchQueue.main.async { self.tick += 1 }
     }
-    @objc func pinched(_ g: UIPinchGestureRecognizer) { if g.state != .changed { add("P\(g.state.rawValue)") } }
+    private var wanted: CGFloat = 0
+    private var count = 0
+    @objc func pinched(_ g: UIPinchGestureRecognizer) {
+        guard let v = view, let s = v.inkfoldScrollView else { return }
+        func now(_ tag: String) {
+            add(tag + String(format: "[g%.2f,z%.2f,sf%.2f,min%.2f,max%.2f,cw%.0f,zooming%d,bounce%d,v%.2f,n%d]", g.scale, s.zoomScale, v.scaleFactor, s.minimumZoomScale, s.maximumZoomScale, s.contentSize.width, s.isZooming ? 1 : 0, s.isZoomBouncing ? 1 : 0, g.velocity, g.numberOfTouches))
+        }
+        count += 1
+        if g.state != .changed || count % 5 == 0 { now("P\(g.state.rawValue)") }
+        if g.state == .ended || g.state == .cancelled {
+            wanted = g.scale
+            for delay in [0.02, 0.1, 0.4] { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { now("+\(delay)") } }
+            if Probe.has("Fix") {
+                let to = self.wanted
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { v.scaleFactor = min(max(to, v.minScaleFactor), v.maxScaleFactor); now("fixed") }
+            }
+        }
+    }
     func watch(_ pdf: PDFView) {
         view = pdf
         Self.swizzle(UIScrollView.self, #selector(setter: UIScrollView.zoomScale), #selector(UIScrollView.probe_setZoomScale(_:)))
