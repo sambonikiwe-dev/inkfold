@@ -124,7 +124,9 @@ struct ReaderView: View {
         ToolbarItemGroup(placement: .topBarLeading) {
             Button("Done", action: onClose)
             if isRegular {
-                themesButton
+                Button(action: openThemes) {
+                    NamedBarLabel(title: "Themes", systemImage: "books.vertical")
+                }
             }
             Text(session.saveState.label)
                 .font(.footnote)
@@ -190,7 +192,9 @@ struct ReaderView: View {
             }
             Menu {
                 if !isRegular {
-                    themesButton
+                    Button(action: openThemes) {
+                        Label("Themes", systemImage: "books.vertical")
+                    }
                     Button {
                         showsJump = true
                     } label: {
@@ -237,14 +241,9 @@ struct ReaderView: View {
         }
     }
 
-    private var themesButton: some View {
-        Button {
-            HighlightStore.shared.record(session.engine.document, id: session.recordID, name: session.displayName)
-            showsThemes = true
-        } label: {
-            Label("Themes", systemImage: "books.vertical")
-                .labelStyle(.titleAndIcon)
-        }
+    private func openThemes() {
+        HighlightStore.shared.record(session.engine.document, id: session.recordID, name: session.displayName)
+        showsThemes = true
     }
 
     /// Goes to an excerpt picked on the themes page, in this PDF or another one.

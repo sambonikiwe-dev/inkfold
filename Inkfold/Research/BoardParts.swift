@@ -68,6 +68,21 @@ struct TagChip: View {
     }
 }
 
+/// An icon with its name beside it. Top bars show a plain `Label` as an icon only.
+struct NamedBarLabel: View {
+    let title: String
+    let systemImage: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: systemImage)
+            Text(title)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+    }
+}
+
 /// Lays its children out in rows, starting a new row when one is full.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8

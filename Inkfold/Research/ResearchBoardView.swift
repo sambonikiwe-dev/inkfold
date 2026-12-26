@@ -88,11 +88,12 @@ struct ResearchBoardView: View {
 
     @ViewBuilder
     private func columns(width: CGFloat) -> some View {
-        let layout = BoardLayout.fitting(width: width, largeText: typeSize.isAccessibilitySize)
+        let largeText = typeSize.isAccessibilitySize
+        let layout = BoardLayout.fitting(width: width, largeText: largeText)
         HStack(spacing: 0) {
             if layout != .oneColumn {
                 ThemeSidebar(model: model)
-                    .frame(width: BoardLayout.sidebarWidth(in: width))
+                    .frame(width: BoardLayout.sidebarWidth(in: width, largeText: largeText))
                 Divider()
             }
             excerptList(layout)
@@ -100,7 +101,7 @@ struct ResearchBoardView: View {
             if layout == .threeColumns {
                 Divider()
                 TagPanel(model: model)
-                    .frame(width: BoardLayout.panelWidth(in: width))
+                    .frame(width: BoardLayout.panelWidth(in: width, largeText: largeText))
             }
         }
         .onChange(of: layout) { _, new in
@@ -163,8 +164,7 @@ struct ResearchBoardView: View {
             Button {
                 leave(for: nil)
             } label: {
-                Label(backTitle, systemImage: "chevron.backward")
-                    .labelStyle(.titleAndIcon)
+                NamedBarLabel(title: backTitle, systemImage: "chevron.backward")
             }
         }
         ToolbarItemGroup(placement: .primaryAction) {

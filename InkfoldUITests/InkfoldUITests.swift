@@ -259,11 +259,12 @@ final class InkfoldUITests: XCTestCase {
         }
         let onPage = expectation(for: NSPredicate(format: "value == '2 of 5'"), evaluatedWith: app.buttons["Go to page"])
         wait(for: [onPage], timeout: 10)
-        press(app.buttons["Themes"])
+        let themesInReader = app.navigationBars["Adoption interviews.pdf"].buttons["Themes"]
+        press(themesInReader)
         press(app.buttons["Theme list Planning horizon"])
         press(app.buttons["Back to PDF"])
         XCTAssertTrue(app.buttons["Highlighter"].waitForExistence(timeout: 10))
-        press(app.buttons["Themes"])
+        press(themesInReader)
         press(app.buttons["Theme list Planning horizon"])
         press(app.buttons["Open in PDF"].firstMatch)
         XCTAssertTrue(app.navigationBars["Planning horizon study.pdf"].waitForExistence(timeout: 30), "The other PDF didn't open. Screen:\n\(app.debugDescription)")
