@@ -137,19 +137,55 @@ public enum GapPlanner {
         return GapPlan(pageBox: new.pageBox, rotation: old.rotation, pieces: pieces, writingArea: writingArea)
     }
 
-    /// Where a column's block of text ends below `y`: just above the first
-    /// printed line that crosses the column's edge, such as a heading or a
-    /// centred page number, or just below the last line set in columns.
-    public static func columnEnd(below y: Double, column: ClosedRange<Double>, lines: [CGRect], pageWidth: Double, pageHeight: Double) -> Double {
-        func crosses(_ line: CGRect, _ edge: Double) -> Bool {
-            edge > 0 && edge < pageWidth && Double(line.minX) < edge - 1 && Double(line.maxX) > edge + 1
+    /// Where a column's block of content ends below `y`: just above the first
+    /// printed line or picture that crosses the column's edge, such as a heading,
+    /// a full-width chart or a centred page number, or just below the last line
+    /// or picture set in columns.
+    public static func columnEnd(below y: Double, column: ClosedRange<Double>, lines: [CGRect], pictures: [CGRect] = [], pageWidth: Double, pageHeight: Double) -> Double {
+        let edges = [column.lowerBound, column.upperBound].filter { $0 > 0 && $0 < pageWidth }
+        func crosses(_ box: CGRect) -> Bool {
+            edges.contains { edge in Double(box.minX) < edge - 1 && Double(box.maxX) > edge + 1 }
         }
-        let below = lines.filter { $0.height > 0 && Double($0.minY) >= y - 0.5 }
-        let crossing = below.filter { crosses($0, column.lowerBound) || crosses($0, column.upperBound) }
-        let stop = crossing.map { Double($0.minY) }.min() ?? pageHeight
-        let lastLine = below.filter { Double($0.maxY) <= stop }.map { Double($0.maxY) }.max()
-        guard let lastLine else { return y }
-        return min(max(min(lastLine + 4, stop - 1), y), pageHeight)
+        func startsBelow(_ box: CGRect) -> Bool {
+            Double(box.minY) >= y - 0.5
+        }
+        let printed = lines.filter { $0.height > 0 && startsBelow($0) }
+        let wide = printed.filter(crosses) + pictures.filter { crosses($0) && startsBelow($0) }
+        let stop = wide.map { Double($0.minY) }.min() ?? pageHeight
+        let besideOrBelow = pictures.filter { !crosses($0) && Double($0.maxY) > y }
+        let bottoms = (printed + besideOrBelow).map { Double($0.maxY) }.filter { $0 <= stop }
+        guard let bottom = bottoms.max() else { return y }
+        return min(max(min(bottom + 4, stop - 1), y), pageHeight)
+    }
+
+    /// Joins boxes that touch, so a chart drawn as many lines counts as one
+    /// picture, and leaves out anything nearly as tall as the page, such as a
+    /// scan or a background. Only the 5,000 largest boxes are looked at.
+    public static func pictures(in boxes: [CGRect], pageHeight: Double) -> [CGRect] {
+        let tallest = CGFloat(pageHeight * 0.8)
+        let largestFirst = boxes.filter { $0.height < tallest }.sorted { $0.width * $0.height > $1.width * $1.height }
+        var joined: [CGRect] = []
+        for box in largestFirst.prefix(5000) {
+            var whole = box
+            while let touching = joined.firstIndex(where: { $0.insetBy(dx: -4, dy: -4).intersects(whole) }) {
+                whole = whole.union(joined.remove(at: touching))
+            }
+            joined.append(whole)
+        }
+        return joined.filter { $0.height < tallest }
+    }
+
+    /// The display-space y ranges of images a band must open below rather than
+    /// cut through. An image with three or more printed lines on it is a scan or
+    /// a background, so it is left out, and so is one outside `column`.
+    public static func ranges(ofImages images: [CGRect], lines: [CGRect], column: ClosedRange<Double>?) -> [ClosedRange<Double>] {
+        let whole = images.filter { image in
+            let printed = lines.filter { image.contains(CGPoint(x: $0.midX, y: $0.midY)) }
+            guard printed.count < 3 else { return false }
+            guard let column else { return true }
+            return Double(image.maxX) > column.lowerBound && Double(image.minX) < column.upperBound
+        }
+        return whole.map { Double($0.minY)...Double($0.maxY) }
     }
 
     /// The column a tap at (`x`, `y`) falls in, as a display-space x range that
@@ -174,15 +210,15 @@ public enum GapPlanner {
         return left...right
     }
 
-    /// Moves a tapped point out of a line of printed text to just below it, so a
-    /// band never cuts through words. `textLines` are display-space y ranges.
-    public static func snap(_ y: Double, pageHeight: Double, avoiding textLines: [ClosedRange<Double>]) -> Double {
+    /// Moves a tapped point out of a printed line or an image to just below it, so
+    /// a band never cuts through either. `ranges` are display-space y ranges.
+    public static func snap(_ y: Double, pageHeight: Double, avoiding ranges: [ClosedRange<Double>]) -> Double {
         var result = min(max(y, 0), pageHeight)
         var moved = true
         while moved {
             moved = false
-            for line in textLines where line.lowerBound < result && result < line.upperBound {
-                let below = min(line.upperBound + 2, pageHeight)
+            for range in ranges where range.lowerBound < result && result < range.upperBound {
+                let below = min(range.upperBound + 2, pageHeight)
                 if below > result {
                     result = below
                     moved = true

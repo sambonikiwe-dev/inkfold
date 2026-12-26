@@ -153,6 +153,66 @@ final class GapPlannerTests: XCTestCase {
         XCTAssertEqual(GapPlanner.columnEnd(below: 300, column: 306...612, lines: lines, pageWidth: 612, pageHeight: 792), 300)
     }
 
+    private func columnLines(from top: CGFloat, rows: Int) -> [CGRect] {
+        (0..<rows).flatMap { row -> [CGRect] in
+            let y = top + CGFloat(row) * 14
+            return [CGRect(x: 50, y: y, width: 240, height: 11), CGRect(x: 322, y: y, width: 240, height: 11)]
+        }
+    }
+
+    func testTheColumnBlockEndsAtAFullWidthPicture() {
+        let lines = columnLines(from: 100, rows: 10) + columnLines(from: 440, rows: 10)
+        let picture = CGRect(x: 50, y: 300, width: 512, height: 120)
+        let column: ClosedRange<Double> = 306...612
+        let without = GapPlanner.columnEnd(below: 150, column: column, lines: lines, pageWidth: 612, pageHeight: 792)
+        XCTAssertEqual(without, 577 + 4, accuracy: 1e-6, "Text alone can't see the picture")
+        let end = GapPlanner.columnEnd(below: 150, column: column, lines: lines, pictures: [picture], pageWidth: 612, pageHeight: 792)
+        XCTAssertEqual(end, 237 + 4, accuracy: 1e-6)
+        let close = CGRect(x: 50, y: 239, width: 512, height: 120)
+        let tight = GapPlanner.columnEnd(below: 150, column: column, lines: lines, pictures: [close], pageWidth: 612, pageHeight: 792)
+        XCTAssertEqual(tight, 238, accuracy: 1e-6)
+    }
+
+    func testAPictureInTheOtherColumnStaysWhole() {
+        let lines = columnLines(from: 100, rows: 10)
+        let picture = CGRect(x: 50, y: 140, width: 240, height: 200)
+        let end = GapPlanner.columnEnd(below: 180, column: 306...612, lines: lines, pictures: [picture], pageWidth: 612, pageHeight: 792)
+        XCTAssertEqual(end, 340 + 4, accuracy: 1e-6)
+    }
+
+    func testAPictureAboveTheGapDoesNotEndTheColumn() {
+        let lines = columnLines(from: 200, rows: 10)
+        let banner = CGRect(x: 0, y: 0, width: 612, height: 120)
+        let end = GapPlanner.columnEnd(below: 250, column: 306...612, lines: lines, pictures: [banner], pageWidth: 612, pageHeight: 792)
+        XCTAssertEqual(end, 337 + 4, accuracy: 1e-6)
+    }
+
+    func testLinesOfAChartJoinIntoOnePicture() {
+        let axis = CGRect(x: 60, y: 420, width: 480, height: 0.5)
+        let bars = (0..<8).map { CGRect(x: 70 + CGFloat($0) * 58, y: 320, width: 57, height: 100) }
+        let farAway = CGRect(x: 60, y: 700, width: 100, height: 20)
+        let joined = GapPlanner.pictures(in: [axis, farAway] + bars, pageHeight: 792)
+        XCTAssertEqual(joined.count, 2)
+        XCTAssertTrue(joined.contains(CGRect(x: 60, y: 320, width: 480, height: 100.5)), "Joined: \(joined)")
+    }
+
+    func testPageSizedBoxesAreNotPictures() {
+        let background = CGRect(x: 0, y: 0, width: 612, height: 792)
+        XCTAssertEqual(GapPlanner.pictures(in: [background], pageHeight: 792), [])
+        let strips = (0..<8).map { CGRect(x: 0, y: CGFloat($0) * 99, width: 612, height: 99) }
+        XCTAssertEqual(GapPlanner.pictures(in: strips, pageHeight: 792), [], "A scan stored in strips is still a scan")
+    }
+
+    func testOnlyRealPicturesPushTheGapDown() {
+        let photo = CGRect(x: 50, y: 300, width: 512, height: 120)
+        let label = CGRect(x: 60, y: 310, width: 20, height: 10)
+        XCTAssertEqual(GapPlanner.ranges(ofImages: [photo], lines: [label], column: nil), [300...420])
+        let scanned = columnLines(from: 310, rows: 4)
+        XCTAssertEqual(GapPlanner.ranges(ofImages: [photo], lines: scanned, column: nil), [])
+        let left = CGRect(x: 50, y: 300, width: 200, height: 120)
+        XCTAssertEqual(GapPlanner.ranges(ofImages: [left], lines: [], column: 306...612), [])
+    }
+
     func testTwoColumnTextGivesTheTappedColumn() throws {
         var lines: [CGRect] = []
         for row in 0..<20 {

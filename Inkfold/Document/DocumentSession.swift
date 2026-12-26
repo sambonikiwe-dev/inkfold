@@ -46,10 +46,12 @@ enum SpacePlacement: Equatable {
     case added(pageIndex: Int, endY: CGFloat, lines: Int)
 }
 
-/// The text of the highlight made last, kept so it can be tagged to a theme.
+/// The highlight made last, kept so its text can be tagged to a theme for as
+/// long as it stays on the page.
 struct LastHighlight: Equatable {
     let text: String
     let pageIndex: Int
+    let annotations: [PDFAnnotation]
 }
 
 struct SearchHit: Identifiable {
@@ -68,6 +70,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     let ink = InkStore()
     let undoManager = UndoManager()
     let overlayProvider = InkOverlayProvider()
+    let thumbnailChanges = ThumbnailChanges()
     weak var pdfView: PDFView?
 
     @Published private(set) var saveState: SaveState = .saved
@@ -229,6 +232,7 @@ final class DocumentSession: ObservableObject, Identifiable {
 
     func inkDidChange(on page: PDFPage, drawing: PKDrawing) {
         ink.update(page, drawing: drawing)
+        thumbnailChanges.pageChanged(page)
         markEdited()
     }
 
@@ -244,6 +248,7 @@ final class DocumentSession: ObservableObject, Identifiable {
         _ = ink.lift(page)
         ink.update(page, drawing: drawing)
         overlayProvider.overlay(for: page)?.setDrawing(drawing)
+        thumbnailChanges.pageChanged(page)
         undoManager.registerUndo(withTarget: self) { session in
             session.replaceDrawing(on: page, with: previous, undoingTo: drawing)
         }
@@ -277,7 +282,7 @@ final class DocumentSession: ObservableObject, Identifiable {
             guard !added.isEmpty else { return }
             self.registerUndo(for: added, wereAdded: true)
             if kind == .highlight {
-                self.rememberHighlight(selection, on: page)
+                self.rememberHighlight(selection, on: page, as: added)
             }
             self.markEdited()
         }
@@ -312,11 +317,19 @@ final class DocumentSession: ObservableObject, Identifiable {
         return result
     }
 
-    private func rememberHighlight(_ selection: PDFSelection, on page: PDFPage) {
+    private func rememberHighlight(_ selection: PDFSelection, on page: PDFPage, as added: [PlacedAnnotation]) {
         let text = (selection.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let index = engine.document.index(for: page)
         guard !text.isEmpty, index != NSNotFound else { return }
-        lastHighlight = LastHighlight(text: text, pageIndex: index)
+        lastHighlight = LastHighlight(text: text, pageIndex: index, annotations: added.map(\.annotation))
+    }
+
+    /// Stops offering the last highlight for tagging once its marks leave the page.
+    private func forgetHighlight(markedBy removed: [PlacedAnnotation]) {
+        guard let marks = lastHighlight?.annotations else { return }
+        if removed.contains(where: { item in marks.contains { $0 === item.annotation } }) {
+            lastHighlight = nil
+        }
     }
 
     /// Opens the highlight made last for tagging to a theme and subtopic.
@@ -333,7 +346,7 @@ final class DocumentSession: ObservableObject, Identifiable {
         guard !added.isEmpty else { return }
         registerUndo(for: added, wereAdded: true)
         if kind == .highlight, let page = selection.pages.first {
-            rememberHighlight(selection, on: page)
+            rememberHighlight(selection, on: page, as: added)
         }
         pdfView.clearSelection()
         hasTextSelection = false
@@ -390,7 +403,10 @@ final class DocumentSession: ObservableObject, Identifiable {
         markEdited()
     }
 
+    /// Records how to take back annotations just added or removed. Undoing and
+    /// redoing both come through here again, so their thumbnails redraw too.
     private func registerUndo(for items: [PlacedAnnotation], wereAdded: Bool) {
+        items.forEach { thumbnailChanges.pageChanged($0.page) }
         undoManager.registerUndo(withTarget: self) { session in
             for item in items {
                 if wereAdded {
@@ -398,6 +414,9 @@ final class DocumentSession: ObservableObject, Identifiable {
                 } else {
                     item.page.addAnnotation(item.annotation)
                 }
+            }
+            if wereAdded {
+                session.forgetHighlight(markedBy: items)
             }
             session.registerUndo(for: items, wereAdded: !wereAdded)
             session.markEdited()
@@ -415,6 +434,25 @@ final class DocumentSession: ObservableObject, Identifiable {
     func go(toPage index: Int) {
         guard pageCount > 0, let page = engine.document.page(at: min(max(index, 0), pageCount - 1)) else { return }
         pdfView?.go(to: page)
+    }
+
+    /// Names what a thumbnail shows, and changes whenever it should be redrawn.
+    func thumbnailKey(forPageAt index: Int) -> ThumbnailKey {
+        let page = engine.document.page(at: index)
+        return ThumbnailKey(
+            pageIndex: index,
+            structureVersion: structureVersion,
+            contentVersion: page.map(thumbnailChanges.version(of:)) ?? 0
+        )
+    }
+
+    /// A small picture of a page with its handwriting. The slow drawing happens
+    /// off the main thread, on a copy of the page, so writing never waits for it.
+    @MainActor
+    func thumbnail(ofPageAt index: Int, fitting size: CGSize, scale: CGFloat) async -> UIImage? {
+        guard let page = engine.document.page(at: index), let copy = page.copy() as? PDFPage else { return nil }
+        let drawing = ink.lift(page)
+        return await PageThumbnailer.shared.image(of: copy, drawing: drawing, fitting: size, scale: scale)
     }
 
     func search(_ text: String) -> [SearchHit] {
@@ -563,7 +601,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     }
 
     /// Opens five ruled lines at `displayY` on the page, moved below any printed
-    /// line the spot falls in, and pushes what is underneath down. On a page set
+    /// line or picture the spot falls in, and pushes what is underneath down. On a page set
     /// in columns, a tap at `displayX` opens the lines in that column only.
     func addSpace(onPage index: Int, atDisplayY displayY: CGFloat, displayX: CGFloat? = nil) {
         guard let page = engine.document.page(at: index) else { return }
@@ -572,13 +610,18 @@ final class DocumentSession: ObservableObject, Identifiable {
         let column = displayX.flatMap { x in
             GapPlanner.column(atX: Double(x), y: Double(displayY), lines: lines, pageWidth: Double(size.width))
         }
-        let avoiding = lines.filter { line in
+        let pageHeight = Double(size.height)
+        let found = PictureFinder.find(on: page)
+        let images = GapPlanner.pictures(in: found.images, pageHeight: pageHeight)
+        let pictures = GapPlanner.pictures(in: found.images + found.shapes, pageHeight: pageHeight)
+        let printed = lines.filter { line in
             guard let column else { return true }
             return Double(line.maxX) > column.lowerBound && Double(line.minX) < column.upperBound
         }.map { Double($0.minY)...Double($0.maxY) }
-        let y = GapPlanner.snap(Double(displayY), pageHeight: Double(size.height), avoiding: avoiding)
+        let avoiding = printed + GapPlanner.ranges(ofImages: images, lines: lines, column: column)
+        let y = GapPlanner.snap(Double(displayY), pageHeight: pageHeight, avoiding: avoiding)
         spaceColumn = column.map { column in
-            (column, GapPlanner.columnEnd(below: y, column: column, lines: lines, pageWidth: Double(size.width), pageHeight: Double(size.height)))
+            (column, GapPlanner.columnEnd(below: y, column: column, lines: lines, pictures: pictures, pageWidth: Double(size.width), pageHeight: pageHeight))
         }
         insertSpace(onPage: index, atDisplayY: CGFloat(y), lines: GapPlanner.linesPerStep, total: GapPlanner.linesPerStep)
     }
@@ -657,6 +700,7 @@ final class DocumentSession: ObservableObject, Identifiable {
         let changed = edit(engine)
         ink.liftAll(in: engine.document)
         undoManager.removeAllActions()
+        lastHighlight = nil
         pageCount = engine.pageCount
         currentPageIndex = min(anchor?.page ?? currentPageIndex, max(pageCount - 1, 0))
         structureVersion += 1

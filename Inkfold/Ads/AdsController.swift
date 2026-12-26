@@ -1,5 +1,6 @@
 import GoogleMobileAds
 import InkfoldCore
+import os
 import SwiftUI
 import UserMessagingPlatform
 
@@ -13,7 +14,15 @@ final class AdsController: ObservableObject {
         case live(AdConfiguration)
     }
 
+    /// The parts of Google's consent flow that can fail.
+    enum ConsentStep: String {
+        case infoUpdate = "Updating consent info"
+        case form = "Loading or showing the consent form"
+        case privacyOptions = "Showing the ad privacy choices"
+    }
+
     static let shared = AdsController()
+    nonisolated private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Inkfold", category: "ads")
     private static let launchCountKey = "launchCount"
 
     @Published private(set) var canShowAds = false
@@ -77,7 +86,8 @@ final class AdsController: ObservableObject {
         case .live:
             if !hasRequestedConsentInfo {
                 hasRequestedConsentInfo = true
-                ConsentInformation.shared.requestConsentInfoUpdate(with: RequestParameters()) { [weak self] _ in
+                ConsentInformation.shared.requestConsentInfoUpdate(with: RequestParameters()) { [weak self] error in
+                    Self.log(error, during: .infoUpdate)
                     Task { @MainActor in self?.consentInfoArrived() }
                 }
             }
@@ -93,9 +103,22 @@ final class AdsController: ObservableObject {
     /// Opens Google's form for changing ad consent, for people in regions that require it.
     func presentPrivacyOptions() {
         guard case .live = mode else { return }
-        ConsentForm.presentPrivacyOptionsForm(from: Self.topViewController()) { [weak self] _ in
+        ConsentForm.presentPrivacyOptionsForm(from: Self.topViewController()) { [weak self] error in
+            Self.log(error, during: .privacyOptions)
             Task { @MainActor in self?.applyConsent() }
         }
+    }
+
+    /// Writes a consent failure to the device log, where Console shows it for
+    /// TestFlight builds. Nothing in it identifies the person.
+    nonisolated private static func log(_ error: Error?, during step: ConsentStep) {
+        guard let message = failureMessage(for: error, during: step) else { return }
+        logger.error("\(message, privacy: .public)")
+    }
+
+    nonisolated static func failureMessage(for error: Error?, during step: ConsentStep) -> String? {
+        guard let error = error as NSError? else { return nil }
+        return "\(step.rawValue) failed: \(error.localizedDescription) (\(error.domain) \(error.code))"
     }
 
     /// A request for a non-personalised ad.
@@ -118,7 +141,8 @@ final class AdsController: ObservableObject {
     private func offerConsentForm() {
         guard !hasOfferedConsentForm else { return }
         hasOfferedConsentForm = true
-        ConsentForm.loadAndPresentIfRequired(from: Self.topViewController()) { [weak self] _ in
+        ConsentForm.loadAndPresentIfRequired(from: Self.topViewController()) { [weak self] error in
+            Self.log(error, during: .form)
             Task { @MainActor in self?.applyConsent() }
         }
     }

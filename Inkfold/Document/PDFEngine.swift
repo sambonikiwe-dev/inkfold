@@ -1,11 +1,10 @@
 import InkfoldCore
-import UIKit
+import Foundation
 
 /// The few document operations the screens rely on, so the PDFKit layer could be
 /// swapped for a commercial SDK without rewriting the screens.
 protocol PDFEngine: AnyObject {
     var pageCount: Int { get }
-    func thumbnail(ofPageAt index: Int, size: CGSize) -> UIImage
     func insertBlankPage(style: PaperStyle, at index: Int, sizedLike referenceIndex: Int?) -> Bool
     func splitPage(at index: Int, mode: SplitMode, style: PaperStyle) -> Bool
     func duplicatePage(at index: Int) -> Bool

@@ -31,10 +31,15 @@ struct ReaderView: View {
                 if session.copyState != .original {
                     copyBanner
                 }
-                PDFReaderView(session: session, showsThumbnails: showsThumbnails && isRegular)
-                    .overlay(alignment: .top) {
-                        MarkupToolbar(session: session)
+                HStack(spacing: 0) {
+                    if showsThumbnails && isRegular {
+                        ThumbnailRail(session: session)
                     }
+                    PDFReaderView(session: session)
+                }
+                .overlay(alignment: .top) {
+                    MarkupToolbar(session: session)
+                }
             }
             .navigationTitle(session.displayName)
             .navigationBarTitleDisplayMode(.inline)
