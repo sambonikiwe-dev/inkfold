@@ -12,7 +12,8 @@ final class HighlightStore: ObservableObject {
     @Published private(set) var isChecking = false
 
     private let storeURL: URL
-    private let queue = DispatchQueue(label: "Inkfold highlights", qos: .utility)
+    static var probeQoS: DispatchQoS = .utility
+    private let queue = DispatchQueue(label: "Inkfold highlights", qos: HighlightStore.probeQoS)
     private var currentCheck = UUID()
 
     private enum Outcome {

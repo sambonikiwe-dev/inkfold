@@ -159,4 +159,41 @@ final class ThemesPageTests: XCTestCase {
         XCTAssertNil(model.subtopic, "The filter stayed on a subtopic nothing uses any more")
         XCTAssertEqual(model.visible.count, 3)
     }
+
+    func testProbe() throws {
+        continueAfterFailure = true
+        var report = ["cores \(ProcessInfo.processInfo.activeProcessorCount)"]
+        for (name, qos, load) in [("utility idle", DispatchQoS.utility, 0), ("utility busy", .utility, 24), ("initiated busy", .userInitiated, 24)] {
+            HighlightStore.probeQoS = qos
+            let stop = ProbeFlag()
+            for _ in 0..<load {
+                let thread = Thread { while !stop.isSet { _ = sin(Double.random(in: 0...1)) } }
+                thread.qualityOfService = .userInitiated
+                thread.start()
+            }
+            var times: [TimeInterval] = []
+            var odd: [String] = []
+            for round in 0..<(load == 0 ? 40 : 12) {
+                let saved = try savedPDF(named: "Round \(name) \(round).pdf")
+                let store = HighlightStore(folder: folder.appendingPathComponent(UUID().uuidString))
+                let done = expectation(description: "Checked")
+                let start = Date()
+                store.check([saved.record]) { done.fulfill() }
+                let result = XCTWaiter().wait(for: [done], timeout: 60)
+                times.append(Date().timeIntervalSince(start))
+                let model = ThemesPageModel(research: ResearchStore(folder: folder.appendingPathComponent(UUID().uuidString)), highlights: store)
+                if model.visible.count != 2 || result != .completed {
+                    odd.append("round \(round): \(model.visible.map(\.text)) \(store.unchecked) \(result.rawValue) selection \(model.selection) project \(model.project?.name ?? "none")")
+                }
+            }
+            stop.isSet = true
+            times.sort()
+            report.append("\(name): median \(times[times.count / 2]) max \(times.last ?? 0) odd \(odd.count) \(odd.prefix(3))")
+        }
+        XCTFail("PROBE " + report.joined(separator: " | "))
+    }
+}
+
+private final class ProbeFlag: @unchecked Sendable {
+    var isSet = false
 }
