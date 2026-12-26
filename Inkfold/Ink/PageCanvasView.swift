@@ -17,6 +17,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
     var onDrawingChange: ((PDFPage, PKDrawing) -> Void)?
     var onLassoFinished: ((PDFPage, [CGPoint]) -> Void)?
     var onStrokeAdded: ((PDFPage, PKStroke) -> (() -> Void)?)?
+    var onInkAdded: ((PDFPage, [PKStroke]) -> Void)?
+    var onPenChange: ((Bool) -> Void)?
 
     private let displaySize: CGSize
     private var isApplyingDrawing = false
@@ -172,11 +174,22 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
         lassoLayer.path = nil
     }
 
+    func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
+        onPenChange?(true)
+    }
+
+    func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
+        onPenChange?(false)
+    }
+
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
         guard !isApplyingDrawing else { return }
         let drawing = canvasView.drawing
         let previousCount = strokeCount
         strokeCount = drawing.strokes.count
+        if strokeCount > previousCount {
+            onInkAdded?(page, Array(drawing.strokes.suffix(strokeCount - previousCount)))
+        }
         if drawing.strokes.count == previousCount + 1, let stroke = drawing.strokes.last,
            let addMarkup = onStrokeAdded?(page, stroke) {
             DispatchQueue.main.async { [weak self] in

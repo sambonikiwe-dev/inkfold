@@ -47,7 +47,7 @@ final class LibraryIndexTests: XCTestCase {
 
     func testSourceDetection() {
         XCTAssertEqual(FileSource.detect(path: "/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs/x.pdf"), .iCloudDrive)
-        XCTAssertEqual(FileSource.detect(path: "/x/OneDrive - Integrove/x.pdf"), .oneDrive)
+        XCTAssertEqual(FileSource.detect(path: "/x/OneDrive - Example Company/x.pdf"), .oneDrive)
         XCTAssertEqual(FileSource.detect(path: "/x/Google Drive/My Drive/x.pdf"), .googleDrive)
         XCTAssertEqual(FileSource.detect(path: "/app/Documents/x.pdf", appContainerPath: "/app"), .thisDevice)
         XCTAssertEqual(FileSource.detect(path: "/File Provider Storage/x.pdf"), .files)
