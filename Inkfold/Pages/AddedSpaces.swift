@@ -65,14 +65,7 @@ extension PDFPage {
     /// The boxes of the printed lines that show on this page, in display space.
     var printedLines: [CGRect] {
         let mapper = inkfoldMapper
-        let boxes: [CGRect]
-        if let shown = ShownText.lines(on: self) {
-            boxes = shown
-        } else {
-            guard let text = string, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  let all = selection(for: bounds(for: .cropBox)) else { return [] }
-            boxes = all.selectionsByLine().map { $0.bounds(for: self) }
-        }
-        return boxes.map { mapper.toDisplay($0) }.filter { $0.height > 0.5 }
+        let lines = PageComposer.shownLines(on: self) ?? ShownText.lines(readFrom: self)
+        return lines.map { mapper.toDisplay($0.box) }.filter { $0.height > 0.5 }
     }
 }

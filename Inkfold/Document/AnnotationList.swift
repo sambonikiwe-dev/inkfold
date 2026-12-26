@@ -6,6 +6,7 @@ import PDFKit
 enum AnnotationList {
     static func items(in document: PDFDocument) -> [SummaryItem] {
         var items: [SummaryItem] = []
+        let shownText = ShownText()
         for pageIndex in 0..<document.pageCount {
             guard let page = document.page(at: pageIndex) else { continue }
             let sorted = page.annotations.sorted { first, second in
@@ -16,7 +17,7 @@ enum AnnotationList {
             }
             for (order, annotation) in sorted.enumerated() {
                 guard let kind = kind(of: annotation) else { continue }
-                items.append(SummaryItem(pageIndex: pageIndex, order: order, kind: kind, text: text(of: annotation, kind: kind, on: page)))
+                items.append(SummaryItem(pageIndex: pageIndex, order: order, kind: kind, text: text(of: annotation, kind: kind, on: page, shownText)))
             }
         }
         return items
@@ -33,7 +34,7 @@ enum AnnotationList {
         }
     }
 
-    private static func text(of annotation: PDFAnnotation, kind: AnnotationKind, on page: PDFPage) -> String {
+    private static func text(of annotation: PDFAnnotation, kind: AnnotationKind, on page: PDFPage, _ shownText: ShownText) -> String {
         switch kind {
         case .note:
             return annotation.contents ?? ""
@@ -41,7 +42,7 @@ enum AnnotationList {
             return ""
         case .highlight, .underline, .strikeOut:
             let area = annotation.bounds.insetBy(dx: 0, dy: annotation.bounds.height * 0.25)
-            return (page.selection(for: area)?.string ?? annotation.contents ?? "")
+            return (shownText.words(in: area, on: page) ?? annotation.contents ?? "")
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         }
     }

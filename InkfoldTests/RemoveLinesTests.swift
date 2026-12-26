@@ -200,12 +200,7 @@ final class RemoveLinesTests: XCTestCase {
         }
         XCTAssertEqual(page.printedLines.count, 21, "\(page.printedLines)")
 
-        session.tool = .highlighter
-        session.snapsToText = true
-        let y = try wordsY("Right column line number 6", in: session) + 8
-        let stroke = TestPDFs.stroke(from: CGPoint(x: 335, y: y), to: CGPoint(x: 560, y: y), width: 12, ink: .marker)
-        try XCTUnwrap(session.textSnap(for: stroke, on: page))()
-        XCTAssertEqual(session.lastHighlight?.text, "Right column line number 6")
+        XCTAssertEqual(try highlight("Right column line number 6", in: session), "Right column line number 6")
     }
 
     func testTakingEveryLineOutGivesTheOriginalPageBack() throws {
@@ -222,6 +217,86 @@ final class RemoveLinesTests: XCTestCase {
         }
         XCTAssertEqual(try page(session).annotations.count, 0)
         XCTAssertLessThan(try XCTUnwrap(session.exportData()).count, size * 2, "The page still carries copies of itself")
+    }
+
+    /// Highlights a line of text the way the highlighter does and returns the words it took.
+    private func highlight(_ words: String, in session: DocumentSession) throws -> String? {
+        session.tool = .highlighter
+        session.snapsToText = true
+        let hit = try XCTUnwrap(session.search(words).first, "\"\(words)\" isn't on the page")
+        let page = try page(session)
+        let box = page.inkfoldMapper.toDisplay(hit.selection.bounds(for: page))
+        let stroke = TestPDFs.stroke(from: CGPoint(x: box.minX - 5, y: box.midY), to: CGPoint(x: box.maxX + 5, y: box.midY), width: 12, ink: .marker)
+        try XCTUnwrap(session.textSnap(for: stroke, on: page))()
+        return session.lastHighlight?.text
+    }
+
+    func testTheNotesListReadsTheHighlightedWordsOnPagesWithAddedLines() throws {
+        let first = try openSession(columns())
+        first.addSpace(onPage: 0, atDisplayY: 170, displayX: 450)
+        for words in ["Right column line number 1", "Right column line number 6", "Left column line number 7"] {
+            XCTAssertEqual(try highlight(words, in: first), words)
+        }
+        let saved = try openSession(XCTUnwrap(first.exportData()))
+        XCTAssertEqual(Set(saved.notesAndHighlights().map(\.text)), ["Right column line number 1", "Right column line number 6", "Left column line number 7"])
+    }
+
+    /// A page with a large picture, as a scan has, and with or without text.
+    private func pictured(hasText: Bool) -> Data {
+        var seed: UInt32 = 7
+        let bytes = (0..<(900 * 900 * 4)).map { _ -> UInt8 in
+            seed = seed &* 1_664_525 &+ 1_013_904_223
+            return UInt8(truncatingIfNeeded: seed >> 24)
+        }
+        let image = CGDataProvider(data: Data(bytes) as CFData).flatMap { provider in
+            CGImage(
+                width: 900, height: 900, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 3600, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: provider,
+                decode: nil, shouldInterpolate: false, intent: .defaultIntent
+            )
+        }
+        return UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: TestPDFs.letter)).pdfData { context in
+            context.beginPage()
+            if let image {
+                UIImage(cgImage: image).draw(in: CGRect(x: 60, y: 500, width: 200, height: 200))
+            }
+            guard hasText else { return }
+            for row in 0..<8 {
+                ("Printed words in row \(row)" as NSString).draw(at: CGPoint(x: 72, y: 100 + CGFloat(row) * 40), withAttributes: [.font: UIFont.systemFont(ofSize: 14)])
+            }
+        }
+    }
+
+    func testBigPagesAreNotStoredTwiceAndStillComeBackRight() throws {
+        for hasText in [true, false] {
+            let session = try openSession(pictured(hasText: hasText))
+            let before = try darkRows(on: page(session))
+            let size = try XCTUnwrap(session.exportData()).count
+            XCTAssertGreaterThan(size, PageComposer.largestStored, "The page is too small to prove anything")
+            for _ in 0..<3 {
+                session.addSpace(onPage: 0, atDisplayY: 250)
+            }
+            let grown = try XCTUnwrap(session.exportData())
+            XCTAssertLessThan(Double(grown.count), Double(size) * 1.3, "Adding lines copied the page (text: \(hasText))")
+
+            let reopened = try openSession(grown)
+            XCTAssertNil(PageComposer.stored(for: try page(reopened)))
+            if hasText {
+                XCTAssertEqual(reopened.search("Printed words in row 6").count, 1)
+                XCTAssertEqual(try highlight("Printed words in row 6", in: reopened), "Printed words in row 6")
+                XCTAssertEqual(reopened.notesAndHighlights().map(\.text), ["Printed words in row 6"])
+            }
+            while let space = try page(reopened).addedSpaces.first {
+                reopened.chooseSpace(onPage: 0, at: CGPoint(x: space.area.midX, y: space.area.midY))
+                reopened.removeSpace()
+            }
+            if hasText {
+                XCTAssertEqual(reopened.search("Printed words in row 6").count, 1)
+            } else {
+                XCTAssertEqual(try darkRows(on: page(reopened)), before)
+            }
+            XCTAssertLessThan(Double(try XCTUnwrap(reopened.exportData()).count), Double(size) * 1.5, "Taking lines out copied the page (text: \(hasText))")
+        }
     }
 
     func testWritingInTheLinesIsAskedAboutAndUndoBringsItBack() throws {

@@ -3,44 +3,69 @@ import InkfoldCore
 import PDFKit
 import UIKit
 
-/// Builds pages with added lines from the original page, kept inside the PDF in
-/// an invisible annotation, so taking every line out gives that page back.
-/// Originals over `largestStored` bytes aren't kept, so files don't balloon.
+/// Builds pages with added lines from the original page, kept inside the PDF if
+/// it is small, and otherwise rebuilt from what the page shows. An original's
+/// `lines` are set only if it already holds text that doesn't show.
 enum PageComposer {
     static let key = PDFAnnotationKey(rawValue: "/InkfoldOriginal")
-    static let largestStored = 12_000_000
+    static let recipeKey = PDFAnnotationKey(rawValue: "/InkfoldRecipe")
+    static let largestStored = 750_000
 
     struct Original {
         let document: PDFDocument
         let page: PDFPage
         let recipe: PageRecipe
         let data: Data
+        let lines: [ShownText.Line]?
     }
 
     private struct Record: Codable {
         var recipe: PageRecipe
-        var original: Data
+        var lines: [ShownText.Line]
         var stamp: String
     }
 
-    static func isRecord(_ annotation: PDFAnnotation) -> Bool {
-        annotation.value(forAnnotationKey: key) is String
+    private final class Kept {
+        let original: Original
+
+        init(_ original: Original) {
+            self.original = original
+        }
     }
 
-    /// The original stored with a page, unless the page's content was changed since.
-    static func stored(for page: PDFPage) -> Original? {
+    private static let kept = NSMapTable<PDFPage, Kept>.weakToStrongObjects()
+
+    static func isRecord(_ annotation: PDFAnnotation) -> Bool {
+        annotation.value(forAnnotationKey: recipeKey) is String || annotation.value(forAnnotationKey: key) is String
+    }
+
+    private static func record(for page: PDFPage) -> (record: Record, annotation: PDFAnnotation)? {
         for annotation in page.annotations {
-            guard let text = annotation.value(forAnnotationKey: key) as? String,
+            guard let text = annotation.value(forAnnotationKey: recipeKey) as? String,
                   let record = try? JSONDecoder().decode(Record.self, from: Data(text.utf8)),
                   record.stamp == stamp(of: page) else { continue }
-            return open(record.original, recipe: record.recipe)
+            return (record, annotation)
         }
         return nil
     }
 
-    private static func open(_ data: Data, recipe: PageRecipe?) -> Original? {
+    /// The lines of text that show on a page with added lines, or nil when the
+    /// page has none or its content was changed since.
+    static func shownLines(on page: PDFPage) -> [ShownText.Line]? {
+        record(for: page)?.record.lines
+    }
+
+    /// The original stored with a page, if it was small enough to keep.
+    static func stored(for page: PDFPage) -> Original? {
+        guard let (record, annotation) = record(for: page),
+              let text = annotation.value(forAnnotationKey: key) as? String, let data = Data(base64Encoded: text) else { return nil }
+        return open(data, recipe: record.recipe, lines: nil)
+    }
+
+    private static func open(_ data: Data, recipe: PageRecipe?, lines: [ShownText.Line]?) -> Original? {
         guard let document = PDFDocument(data: data), let page = document.page(at: 0) else { return nil }
-        return Original(document: document, page: page, recipe: recipe ?? .whole(page.bounds(for: .cropBox)), data: data)
+        let whole = PageRecipe.whole(page.bounds(for: .cropBox))
+        return Original(document: document, page: page, recipe: recipe ?? whole, data: data, lines: lines)
     }
 
     /// The page itself as an original, for a page with nothing stored.
@@ -49,7 +74,7 @@ enum PageComposer {
         copy.annotations.forEach(copy.removeAnnotation)
         let document = PDFDocument()
         document.insert(copy, at: 0)
-        return document.dataRepresentation().flatMap { open($0, recipe: nil) }
+        return document.dataRepresentation().flatMap { open($0, recipe: nil, lines: shownLines(on: page)) }
     }
 
     /// The page after `plan`, with its annotations and `ink`, the handwriting kept
@@ -62,21 +87,28 @@ enum PageComposer {
         style: PaperStyle,
         keepingSourceIn sources: inout [PDFDocument]
     ) -> PDFPage? {
-        guard !plan.pieces.isEmpty, let original = stored(for: page) ?? original(from: page) else { return nil }
+        guard !plan.pieces.isEmpty,
+              let original = kept.object(forKey: page)?.original ?? stored(for: page) ?? original(from: page) else { return nil }
         let recipe = original.recipe.applying(plan, style: style)
         let box = original.page.bounds(for: .cropBox)
         let isSameSize = abs(plan.pageBox.width - box.width) < 0.05 && abs(plan.pageBox.height - box.height) < 0.05
         let result: PDFPage
         var offset = CGPoint.zero
         if isSameSize, let shift = recipe.wholeShift(of: box) {
-            result = original.page
+            guard let fresh = PDFDocument(data: original.data), let first = fresh.page(at: 0) else { return nil }
+            result = first
             offset = CGPoint(x: -shift.x, y: -shift.y)
-            sources.append(original.document)
+            sources.append(fresh)
+            if let lines = original.lines, let record = makeRecord(recipe: .whole(box), lines: lines, for: first) {
+                first.addAnnotation(record)
+            }
         } else {
             guard let drawn = draw(recipe, from: original.page, pageBox: plan.pageBox), let first = drawn.page(at: 0) else { return nil }
             result = first
             sources.append(drawn)
-            if let record = record(of: recipe, original: original, for: first) {
+            let next = Original(document: original.document, page: original.page, recipe: recipe, data: original.data, lines: original.lines)
+            kept.setObject(Kept(next), forKey: first)
+            if let record = makeRecord(of: next, for: first) {
                 first.addAnnotation(record)
             }
         }
@@ -123,12 +155,24 @@ enum PageComposer {
         return PDFDocument(data: data)?.dataRepresentation().flatMap { PDFDocument(data: $0) }
     }
 
-    private static func record(of recipe: PageRecipe, original: Original, for page: PDFPage) -> PDFAnnotation? {
-        guard original.data.count <= largestStored, let stamp = stamp(of: page),
-              let data = try? JSONEncoder().encode(Record(recipe: recipe, original: original.data, stamp: stamp)) else { return nil }
+    /// The record of a page drawn from `original`, with the original itself if it
+    /// is small and has text. A page without text loses nothing by being rebuilt
+    /// from what it shows.
+    private static func makeRecord(of original: Original, for page: PDFPage) -> PDFAnnotation? {
+        let lines = original.recipe.parts.flatMap { ShownText.lines(in: $0, of: original) }
+        guard let annotation = makeRecord(recipe: original.recipe, lines: lines, for: page) else { return nil }
+        if original.lines == nil, !lines.isEmpty, original.data.count <= largestStored {
+            annotation.setValue(original.data.base64EncodedString(), forAnnotationKey: key)
+        }
+        return annotation
+    }
+
+    private static func makeRecord(recipe: PageRecipe, lines: [ShownText.Line], for page: PDFPage) -> PDFAnnotation? {
+        guard let stamp = stamp(of: page),
+              let data = try? JSONEncoder().encode(Record(recipe: recipe, lines: lines, stamp: stamp)) else { return nil }
         let box = page.bounds(for: .cropBox)
         let annotation = SpaceMarker.invisible(at: CGPoint(x: box.minX + 0.5, y: box.minY + 0.5))
-        annotation.setValue(String(decoding: data, as: UTF8.self), forAnnotationKey: key)
+        annotation.setValue(String(decoding: data, as: UTF8.self), forAnnotationKey: recipeKey)
         return annotation
     }
 
@@ -163,65 +207,97 @@ enum PageComposer {
 
 /// The text that really shows on pages with added lines. Each part of such a
 /// page is the whole original seen through a window, and PDFKit also finds the
-/// text outside the window, so searches and highlights have to leave that out.
+/// text outside the window, so everything that reads text has to leave that out.
 final class ShownText {
-    private var known: [ObjectIdentifier: PageComposer.Original?] = [:]
+    struct Line: Codable, Equatable {
+        let text: String
+        let box: CGRect
+    }
+
+    private var known: [ObjectIdentifier: [Line]?] = [:]
 
     func reset() {
         known.removeAll()
     }
 
-    /// The boxes of the lines that show on a page, or nil when nothing on it is hidden.
-    static func lines(on page: PDFPage) -> [CGRect]? {
-        guard let original = PageComposer.stored(for: page),
-              let all = original.page.selection(for: original.page.bounds(for: .cropBox)) else { return nil }
-        return all.selectionsByLine().compactMap { line in
-            let box = line.bounds(for: original.page)
-            let middle = CGPoint(x: box.midX, y: box.midY)
-            let part = original.recipe.parts.first { $0.source.contains(middle) }
-            return part.map { box.offsetBy(dx: $0.shift.x, dy: $0.shift.y) }
-        }
+    /// Every line PDFKit finds on a page, whether it shows or not.
+    static func lines(readFrom page: PDFPage) -> [Line] {
+        let lines = page.selection(for: page.bounds(for: .cropBox))?.selectionsByLine() ?? []
+        return lines.map { Line(text: $0.string ?? "", box: $0.bounds(for: page)) }
     }
 
-    private func original(of page: PDFPage) -> PageComposer.Original? {
-        let key = ObjectIdentifier(page)
-        if let original = known[key] {
-            return original
+    /// The lines of the original seen through one part, where they show now. Read
+    /// part by part, so text in two columns isn't taken for one long line.
+    static func lines(in part: PageRecipe.Part, of original: PageComposer.Original) -> [Line] {
+        let found = original.page.selection(for: part.source)?.selectionsByLine() ?? []
+        var result: [Line] = []
+        for selection in found {
+            let box = selection.bounds(for: original.page)
+            let text = selection.string ?? ""
+            guard part.source.contains(CGPoint(x: box.midX, y: box.midY)) else { continue }
+            if let shown = original.lines, !shows(text, in: box, among: shown) { continue }
+            let line = Line(text: text, box: box.offsetBy(dx: part.shift.x, dy: part.shift.y))
+            if !result.contains(line) {
+                result.append(line)
+            }
         }
-        let original = PageComposer.stored(for: page)
-        known[key] = .some(original)
-        return original
+        return result
+    }
+
+    private func lines(on page: PDFPage) -> [Line]? {
+        let key = ObjectIdentifier(page)
+        if let lines = known[key] {
+            return lines
+        }
+        let lines = PageComposer.shownLines(on: page)
+        known[key] = .some(lines)
+        return lines
+    }
+
+    /// The words that show inside a box on the page.
+    func words(in box: CGRect, on page: PDFPage) -> String? {
+        guard let selection = page.selection(for: box) else { return nil }
+        guard lines(on: page) != nil else { return selection.string }
+        let words = visibleLines(of: selection).compactMap(\.string).joined(separator: "\n")
+        return words.isEmpty ? nil : words
     }
 
     /// `selection` without the text that doesn't show, or nil if none of it does.
-    /// A hidden copy can lie exactly under the text it copies, so repeats go too.
     func shown(_ selection: PDFSelection, in document: PDFDocument) -> PDFSelection? {
-        guard selection.pages.contains(where: { original(of: $0) != nil }) else { return selection }
-        let all = selection.selectionsByLine()
-        var places: Set<String> = []
-        let kept = all.filter { line in
-            places.insert(place(of: line)).inserted && line.pages.allSatisfy { shows(line, on: $0) }
-        }
+        guard selection.pages.contains(where: { lines(on: $0) != nil }) else { return selection }
+        let kept = visibleLines(of: selection)
         guard !kept.isEmpty else { return nil }
-        guard kept.count < all.count else { return selection }
+        guard kept.count < selection.selectionsByLine().count else { return selection }
         let result = PDFSelection(document: document)
         result.add(kept)
         return result
     }
 
-    /// True when the original has the same words at the spot that shows there.
-    private func shows(_ line: PDFSelection, on page: PDFPage) -> Bool {
-        guard let original = original(of: page) else { return true }
-        let box = line.bounds(for: page)
-        let middle = CGPoint(x: box.midX, y: box.midY)
-        guard let part = original.recipe.parts.first(where: { $0.shown.contains(middle) }) else { return false }
-        let source = box.offsetBy(dx: -part.shift.x, dy: -part.shift.y).insetBy(dx: -3, dy: box.height * 0.2)
-        let words = Self.letters(of: line.string)
-        return words.isEmpty || Self.letters(of: original.page.selection(for: source)?.string).contains(words)
+    /// A hidden copy can lie exactly under the text it copies, so repeats go too.
+    private func visibleLines(of selection: PDFSelection) -> [PDFSelection] {
+        var places: Set<String> = []
+        return selection.selectionsByLine().filter { line in
+            line.pages.allSatisfy { shows(line, on: $0) } && places.insert(place(of: line)).inserted
+        }
     }
 
-    private static func letters(of text: String?) -> String {
-        (text ?? "").filter { !$0.isWhitespace }
+    private func shows(_ part: PDFSelection, on page: PDFPage) -> Bool {
+        guard let lines = lines(on: page) else { return true }
+        return Self.shows(part.string ?? "", in: part.bounds(for: page), among: lines)
+    }
+
+    /// True when a line that shows has the same words at the same spot.
+    static func shows(_ text: String, in box: CGRect, among lines: [Line]) -> Bool {
+        let words = letters(of: text)
+        return words.isEmpty || lines.contains { line in
+            abs(line.box.midY - box.midY) < max(2, box.height * 0.3)
+                && line.box.minX <= box.minX + 3 && line.box.maxX >= box.maxX - 3
+                && letters(of: line.text).contains(words)
+        }
+    }
+
+    private static func letters(of text: String) -> String {
+        text.filter { !$0.isWhitespace }
     }
 
     /// Names a selection by its words and where they are, to spot repeats.

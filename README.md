@@ -81,6 +81,7 @@ Packages/InkfoldCore/             platform-free maths with unit tests
 ```
 
 - **Ink storage:** every stroke is saved as a standard PDF ink annotation, so other PDF apps show it. Each annotation also carries its original PencilKit stroke under a private key, so Inkfold can reopen it as an editable stroke. If another app drops that key, Inkfold rebuilds the stroke from the annotation's path.
+- **Pages with added lines:** the page is drawn again from the original in parts, with the lines between them. PDFKit still finds the text outside each part, so the page also carries a list of the words that really show, and search, highlights and the notes list go by it. The original is kept inside the PDF only when it has text and is under 750 KB. A bigger page isn't stored twice: taking its lines out rebuilds it from what it shows, so it looks the same.
 - **Split:** the planner works in the page's displayed orientation, so a rotated page still splits top and bottom. Each new page is drawn from the original page as vector content, with ruling in the writing space, and annotations move with the half they sit on.
 - **The PDF layer** sits behind the small `PDFEngine` protocol (`Document/PDFEngine.swift`), so a commercial SDK could replace PDFKit later without rewriting the screens.
 
