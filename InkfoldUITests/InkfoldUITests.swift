@@ -162,13 +162,17 @@ final class InkfoldUITests: XCTestCase {
         return Int(shown.filter(\.isNumber)) ?? 0
     }
 
-    /// The spread is wide because iPadOS ignores a zoom until the fingers are well apart.
+    /// The spread is wide because iPadOS ignores a zoom until the fingers are well
+    /// apart. Tapping the tool that is already on would open its colours instead.
     func testTwoFingersZoomInEveryTool() {
         let app = openSample()
         XCTAssertEqual(zoomLevel(app), 100)
         let page = app.scrollViews.element(boundBy: app.scrollViews.count - 1)
+        XCTAssertTrue(app.buttons["Pen"].isSelected)
         for name in ["Pen", "Highlighter", "Underline", "Eraser", "Lasso", "Select text", "Sticky note"] {
-            press(app.buttons[name])
+            if name != "Pen" {
+                press(app.buttons[name])
+            }
             let before = zoomLevel(app)
             page.pinch(withScale: 4, velocity: 4)
             let zoomed = zoomLevel(app)
