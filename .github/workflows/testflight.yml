@@ -16,7 +16,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check-inputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the build number
+        env:
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: scripts/check-build-number.sh "$BUILD_NUMBER"
+
   tests:
+    needs: check-inputs
     uses: ./.github/workflows/ci.yml
 
   upload:
@@ -29,6 +41,7 @@ jobs:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+      BUILD_NUMBER: ${{ inputs.build_number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -81,7 +94,7 @@ jobs:
             INKFOLD_TEAM_ID="$TEAM_ID" \
             INKFOLD_BUNDLE_ID="$BUNDLE_ID" \
             CODE_SIGN_STYLE=Automatic \
-            CURRENT_PROJECT_VERSION="${{ inputs.build_number }}" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             INKFOLD_ALLOW_TEST_ADS="${{ inputs.allow_test_ads && 'YES' || 'NO' }}"
 
       - name: Upload to TestFlight
