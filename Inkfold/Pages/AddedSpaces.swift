@@ -67,7 +67,7 @@ extension PDFPage {
         let mapper = inkfoldMapper
         let boxes: [CGRect]
         if let shown = ShownText.lines(on: self) {
-            boxes = shown.map(\.box)
+            boxes = shown
         } else {
             guard let text = string, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   let all = selection(for: bounds(for: .cropBox)) else { return [] }

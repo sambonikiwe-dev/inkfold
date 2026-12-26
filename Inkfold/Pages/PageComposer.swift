@@ -169,62 +169,63 @@ enum PageComposer {
 /// page is the whole original seen through a window, and PDFKit also finds the
 /// text outside the window, so searches and highlights have to leave that out.
 final class ShownText {
-    struct Line {
-        let text: String
-        let box: CGRect
-    }
-
-    private var known: [ObjectIdentifier: [Line]?] = [:]
+    private var known: [ObjectIdentifier: PageComposer.Original?] = [:]
 
     func reset() {
         known.removeAll()
     }
 
-    /// Every line that shows on the page, or nil when nothing on it is hidden.
-    static func lines(on page: PDFPage) -> [Line]? {
+    /// The boxes of the lines that show on a page, or nil when nothing on it is hidden.
+    static func lines(on page: PDFPage) -> [CGRect]? {
         guard let original = PageComposer.stored(for: page),
               let all = original.page.selection(for: original.page.bounds(for: .cropBox)) else { return nil }
         return all.selectionsByLine().compactMap { line in
             let box = line.bounds(for: original.page)
             let middle = CGPoint(x: box.midX, y: box.midY)
-            guard let part = original.recipe.parts.first(where: { $0.source.contains(middle) }) else { return nil }
-            return Line(text: line.string ?? "", box: box.offsetBy(dx: part.shift.x, dy: part.shift.y))
+            let part = original.recipe.parts.first { $0.source.contains(middle) }
+            return part.map { box.offsetBy(dx: $0.shift.x, dy: $0.shift.y) }
         }
     }
 
-    private func lines(on page: PDFPage) -> [Line]? {
+    private func original(of page: PDFPage) -> PageComposer.Original? {
         let key = ObjectIdentifier(page)
-        if let lines = known[key] {
-            return lines
+        if let original = known[key] {
+            return original
         }
-        let lines = Self.lines(on: page)
-        known[key] = .some(lines)
-        return lines
+        let original = PageComposer.stored(for: page)
+        known[key] = .some(original)
+        return original
     }
 
     /// `selection` without the text that doesn't show, or nil if none of it does.
     /// A hidden copy can lie exactly under the text it copies, so repeats go too.
     func shown(_ selection: PDFSelection, in document: PDFDocument) -> PDFSelection? {
-        guard selection.pages.contains(where: { lines(on: $0) != nil }) else { return selection }
+        guard selection.pages.contains(where: { original(of: $0) != nil }) else { return selection }
         let all = selection.selectionsByLine()
         var places: Set<String> = []
-        let kept = all.filter { part in
-            guard places.insert(place(of: part)).inserted else { return false }
-            return part.pages.allSatisfy { page in
-                guard let lines = lines(on: page) else { return true }
-                let words = (part.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                let box = part.bounds(for: page)
-                return lines.contains { line in
-                    abs(line.box.midY - box.midY) < 2 && line.box.insetBy(dx: -2, dy: -2).minX <= box.minX
-                        && line.box.maxX + 2 >= box.maxX && line.text.contains(words)
-                }
-            }
+        let kept = all.filter { line in
+            places.insert(place(of: line)).inserted && line.pages.allSatisfy { shows(line, on: $0) }
         }
         guard !kept.isEmpty else { return nil }
         guard kept.count < all.count else { return selection }
         let result = PDFSelection(document: document)
         result.add(kept)
         return result
+    }
+
+    /// True when the original has the same words at the spot that shows there.
+    private func shows(_ line: PDFSelection, on page: PDFPage) -> Bool {
+        guard let original = original(of: page) else { return true }
+        let box = line.bounds(for: page)
+        let middle = CGPoint(x: box.midX, y: box.midY)
+        guard let part = original.recipe.parts.first(where: { $0.shown.contains(middle) }) else { return false }
+        let source = box.offsetBy(dx: -part.shift.x, dy: -part.shift.y).insetBy(dx: -3, dy: box.height * 0.2)
+        let words = Self.letters(of: line.string)
+        return words.isEmpty || Self.letters(of: original.page.selection(for: source)?.string).contains(words)
+    }
+
+    private static func letters(of text: String?) -> String {
+        (text ?? "").filter { !$0.isWhitespace }
     }
 
     /// Names a selection by its words and where they are, to spot repeats.
