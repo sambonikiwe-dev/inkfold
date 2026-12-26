@@ -149,6 +149,7 @@ final class PDFKitEngine: PDFEngine {
 
     func addTextMarkup(_ kind: TextMarkupKind, selection: PDFSelection, color: UIColor) -> [PlacedAnnotation] {
         var added: [PlacedAnnotation] = []
+        let group = UUID().uuidString
         for line in selection.selectionsByLine() {
             for page in line.pages {
                 let bounds = line.bounds(for: page)
@@ -162,6 +163,7 @@ final class PDFKitEngine: PDFEngine {
                     NSValue(cgPoint: CGPoint(x: bounds.width, y: 0))
                 ]
                 annotation.userName = InkKeys.author
+                annotation.setValue(group, forAnnotationKey: HighlightReader.groupKey)
                 page.addAnnotation(annotation)
                 added.append(PlacedAnnotation(page: page, annotation: annotation))
             }

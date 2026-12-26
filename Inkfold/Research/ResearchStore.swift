@@ -4,12 +4,15 @@ import InkfoldCore
 /// Research projects, codebooks and excerpts, saved on this device and shared by
 /// every window.
 final class ResearchStore: ObservableObject {
-    static let shared = ResearchStore()
+    static let shared = ResearchStore(folder: StoreLocation.folder)
 
     @Published private(set) var library: ResearchLibrary
     @Published var currentProjectID: UUID? {
         didSet { UserDefaults.standard.set(currentProjectID?.uuidString, forKey: Self.currentKey) }
     }
+
+    /// The theme the themes page showed last, so it reopens in the same place.
+    var lastSelection: BoardSelection?
 
     private static let currentKey = "currentResearchProject"
     private let storeURL: URL
@@ -59,6 +62,16 @@ final class ResearchStore: ObservableObject {
     /// The project to tag into, made on first use so tagging never dead-ends.
     func projectForTagging() -> ResearchProject {
         currentProject ?? addProject(named: "My research")
+    }
+
+    /// Saves an excerpt, and adds its subtopic to the codebook under each of its themes.
+    func save(_ excerpt: Excerpt, in projectID: UUID) {
+        var excerpt = excerpt
+        excerpt.subtopic = excerpt.subtopic.trimmingCharacters(in: .whitespacesAndNewlines)
+        updateProject(projectID) { project in
+            project.save(excerpt)
+            excerpt.constructIDs.forEach { project.addSubtopic(excerpt.subtopic, to: $0) }
+        }
     }
 
     private func change(_ body: (inout ResearchLibrary) -> Void) {
