@@ -68,8 +68,7 @@ struct LibraryView: View {
                     Button {
                         showsThemes = true
                     } label: {
-                        Label("Themes", systemImage: "books.vertical")
-                            .labelStyle(.titleAndIcon)
+                        NamedBarLabel(title: "Themes", systemImage: "books.vertical")
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {

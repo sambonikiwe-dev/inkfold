@@ -20,12 +20,12 @@ public enum BoardLayout: Equatable {
         return room >= 700 ? .twoColumns : .oneColumn
     }
 
-    public static func sidebarWidth(in width: CGFloat) -> CGFloat {
-        min(max(width * 0.21, 230), 320)
+    public static func sidebarWidth(in width: CGFloat, largeText: Bool) -> CGFloat {
+        min(max(width * 0.21, largeText ? 310 : 230), 320)
     }
 
-    public static func panelWidth(in width: CGFloat) -> CGFloat {
-        min(max(width * 0.25, 280), 380)
+    public static func panelWidth(in width: CGFloat, largeText: Bool) -> CGFloat {
+        min(max(width * 0.25, largeText ? 340 : 280), 380)
     }
 }
 
