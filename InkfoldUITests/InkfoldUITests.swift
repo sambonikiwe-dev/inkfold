@@ -162,21 +162,19 @@ final class InkfoldUITests: XCTestCase {
         return Int(shown.filter(\.isNumber)) ?? 0
     }
 
+    /// The spread is wide because iPadOS ignores a zoom until the fingers are well apart.
     func testTwoFingersZoomInEveryTool() {
         let app = openSample()
         XCTAssertEqual(zoomLevel(app), 100)
-        let page = app.scrollViews.containing(NSPredicate(format: "label CONTAINS 'Inkfold sample page'")).firstMatch
-        let target = page.exists ? page : app.windows.firstMatch
+        let page = app.scrollViews.element(boundBy: app.scrollViews.count - 1)
         for name in ["Pen", "Highlighter", "Underline", "Eraser", "Lasso", "Select text", "Sticky note"] {
             press(app.buttons[name])
             let before = zoomLevel(app)
-            target.pinch(withScale: 1.6, velocity: 1)
+            page.pinch(withScale: 4, velocity: 4)
             let zoomed = zoomLevel(app)
             XCTAssertGreaterThan(zoomed, before, "Couldn't zoom in with \(name)")
-            target.pinch(withScale: 0.6, velocity: -1)
+            page.pinch(withScale: 0.4, velocity: -2)
             XCTAssertLessThan(zoomLevel(app), zoomed, "Couldn't zoom out with \(name)")
-            let note = app.buttons["Cancel"]
-            if note.exists { note.tap() }
         }
     }
 

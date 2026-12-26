@@ -203,11 +203,14 @@ final class ShownText {
     }
 
     /// `selection` without the text that doesn't show, or nil if none of it does.
+    /// A hidden copy can lie exactly under the text it copies, so repeats go too.
     func shown(_ selection: PDFSelection, in document: PDFDocument) -> PDFSelection? {
         guard selection.pages.contains(where: { lines(on: $0) != nil }) else { return selection }
         let all = selection.selectionsByLine()
+        var places: Set<String> = []
         let kept = all.filter { part in
-            part.pages.allSatisfy { page in
+            guard places.insert(place(of: part)).inserted else { return false }
+            return part.pages.allSatisfy { page in
                 guard let lines = lines(on: page) else { return true }
                 let words = (part.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 let box = part.bounds(for: page)
@@ -222,5 +225,14 @@ final class ShownText {
         let result = PDFSelection(document: document)
         result.add(kept)
         return result
+    }
+
+    /// Names a selection by its words and where they are, to spot repeats.
+    func place(of selection: PDFSelection) -> String {
+        let boxes = selection.pages.map { page -> String in
+            let box = selection.bounds(for: page)
+            return "\(ObjectIdentifier(page).hashValue) \(Int(box.minX.rounded())) \(Int(box.midY.rounded()))"
+        }
+        return boxes.joined(separator: " ") + (selection.string ?? "")
     }
 }

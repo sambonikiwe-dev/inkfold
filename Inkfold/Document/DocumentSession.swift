@@ -503,7 +503,8 @@ final class DocumentSession: ObservableObject, Identifiable {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return [] }
         let matches = engine.document.findString(query, withOptions: [.caseInsensitive, .diacriticInsensitive])
-        let shown = Array(matches.lazy.filter { self.onlyShown($0) != nil }.prefix(300))
+        var places: Set<String> = []
+        let shown = Array(matches.lazy.filter { self.onlyShown($0) != nil && places.insert(self.shownText.place(of: $0)).inserted }.prefix(300))
         return shown.compactMap { selection in
             guard let page = selection.pages.first else { return nil }
             let context = (selection.copy() as? PDFSelection) ?? selection

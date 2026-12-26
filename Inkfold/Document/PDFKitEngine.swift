@@ -143,7 +143,8 @@ final class PDFKitEngine: PDFEngine {
         let markup = (page.annotations + ink).filter { $0.type != "Popup" && !$0.isInkfoldRecord }.map(\.bounds)
         let shown = page.inkfoldMapper
         let found = PictureFinder.find(on: page)
-        let printed = GapPlanner.pictures(in: found.images + found.shapes, pageHeight: Double(shown.displaySize.height)) + page.printedLines
+        let printed = GapPlanner.pictures(in: found.images + found.shapes, pageHeight: Double(shown.displaySize.height))
+            + found.texts.map { CGRect(x: $0.x, y: $0.y - 1, width: 1, height: 1) }
         return (markup + printed.map { shown.toPDF($0) }).map { mapper.toDisplay($0) }
     }
 

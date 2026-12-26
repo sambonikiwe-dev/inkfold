@@ -203,7 +203,7 @@ final class RemoveLinesTests: XCTestCase {
         session.tool = .highlighter
         session.snapsToText = true
         let y = try wordsY("Right column line number 6", in: session) + 8
-        let stroke = TestPDFs.stroke(from: CGPoint(x: 345, y: y), to: CGPoint(x: 500, y: y), width: 12, ink: .marker)
+        let stroke = TestPDFs.stroke(from: CGPoint(x: 335, y: y), to: CGPoint(x: 560, y: y), width: 12, ink: .marker)
         try XCTUnwrap(session.textSnap(for: stroke, on: page))()
         XCTAssertEqual(session.lastHighlight?.text, "Right column line number 6")
     }
