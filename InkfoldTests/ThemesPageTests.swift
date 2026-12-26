@@ -8,6 +8,7 @@ final class ThemesPageTests: XCTestCase {
     private var folder: URL!
 
     override func setUpWithError() throws {
+        continueAfterFailure = false
         folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
@@ -132,6 +133,7 @@ final class ThemesPageTests: XCTestCase {
 
     func testEditsSurviveMovingToAnotherCard() throws {
         let (model, _) = try page()
+        XCTAssertEqual(model.visible.count, 2)
         let first = model.visible[0]
         model.edit { $0.note = "Half written" }
         model.pick(model.visible[1])

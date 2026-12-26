@@ -12,7 +12,7 @@ final class HighlightStore: ObservableObject {
     @Published private(set) var isChecking = false
 
     private let storeURL: URL
-    private let queue = DispatchQueue(label: "Inkfold highlights", qos: .utility)
+    private let queue = DispatchQueue(label: "Inkfold highlights", qos: .userInitiated)
     private var currentCheck = UUID()
 
     private enum Outcome {
@@ -45,7 +45,7 @@ final class HighlightStore: ObservableObject {
     }
 
     /// Reads every PDF that changed since last time, newest first, away from the
-    /// main thread. Files that aren't on this iPad are left alone rather than
+    /// main thread but ahead of background work, since the page waits for it. Files that aren't on this iPad are left alone rather than
     /// downloaded, and keep the highlights found earlier.
     func check(_ records: [DocumentRecord], skipping openID: UUID? = nil, completion: (() -> Void)? = nil) {
         let check = UUID()
