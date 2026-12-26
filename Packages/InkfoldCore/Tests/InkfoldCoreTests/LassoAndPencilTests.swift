@@ -61,14 +61,19 @@ final class ScrollLockTests: XCTestCase {
     func testARestingHandHoldsThePageStill() {
         XCTAssertEqual(ScrollLock.hold(pencilTouches: 0, touchRadii: [72.9]), .everything)
         XCTAssertEqual(ScrollLock.hold(pencilTouches: 0, touchRadii: [20.8, 72.9]), .everything)
-        XCTAssertEqual(ScrollLock.hold(pencilTouches: 0, touchRadii: [20.8, 31.2, 20.8]), .everything)
-        XCTAssertEqual(ScrollLock.hold(pencilTouches: 0, touchRadii: [41.6]), .oneFingerScrolling)
+        XCTAssertEqual(ScrollLock.hold(pencilTouches: 0, touchRadii: [20.8, 52, 20.8]), .everything)
+        XCTAssertEqual(ScrollLock.hold(pencilTouches: 0, touchRadii: [52]), .oneFingerScrolling)
+    }
+
+    func testAFingerOrThumbScrolls() {
+        for radius in [20.8, 31.2, 37.2, 41.6] {
+            XCTAssertEqual(ScrollLock.hold(pencilTouches: 0, touchRadii: [radius]), .nothing)
+        }
     }
 
     func testAThumbAndFingerCanZoom() {
         XCTAssertEqual(ScrollLock.hold(pencilTouches: 0, touchRadii: [41.6, 20.8]), .nothing)
-        XCTAssertEqual(ScrollLock.hold(pencilTouches: 0, touchRadii: [41.6, 41.6]), .nothing)
-        XCTAssertEqual(ScrollLock.hold(pencilTouches: 0, touchRadii: [20.8]), .nothing)
+        XCTAssertEqual(ScrollLock.hold(pencilTouches: 0, touchRadii: [52, 41.6]), .nothing)
         XCTAssertEqual(ScrollLock.hold(pencilTouches: 0, touchRadii: [62.4, 20.8], isZooming: true), .nothing)
     }
 }

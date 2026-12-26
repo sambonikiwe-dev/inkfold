@@ -66,13 +66,13 @@ final class PDFKitEngine: PDFEngine {
         if mode == .notesPageAfter {
             return insertBlankPage(style: style, at: index + 1, sizedLike: index)
         }
+        if mode == .extendDown {
+            let height = page.inkfoldMapper.displaySize.height
+            return insertGap(atPage: index, displayY: height, height: height, style: style)
+        }
         let outputs = SplitPlanner.plan(mode: mode, pageBox: page.bounds(for: .cropBox), rotation: page.rotation)
         let pages = PageFactory.pages(splitting: page, into: outputs, style: style, keepingSourceIn: &sourceDocuments)
         guard !pages.isEmpty, pages.count == outputs.count else { return false }
-        if mode == .extendDown, let newPage = pages.first, let output = outputs.first {
-            let space = AddedSpace(rotation: output.rotation, area: output.writingArea, blockEnd: Double(output.writingArea.maxY))
-            newPage.addAnnotation(SpaceMarker.annotation(for: space, pageBox: newPage.bounds(for: .cropBox)))
-        }
         document.removePage(at: index)
         for (offset, newPage) in pages.enumerated() {
             document.insert(newPage, at: index + offset)
@@ -86,7 +86,7 @@ final class PDFKitEngine: PDFEngine {
     func insertGap(atPage index: Int, displayY: CGFloat, height: CGFloat, column: ClosedRange<Double>? = nil, columnEnd: Double? = nil, style: PaperStyle, ink: [PDFAnnotation] = []) -> Bool {
         guard let page = document.page(at: index), height > 0 else { return false }
         let plan = GapPlanner.plan(pageBox: page.bounds(for: .cropBox), rotation: page.rotation, atDisplayY: Double(displayY), height: Double(height), column: column, columnEnd: columnEnd)
-        guard let newPage = PageFactory.page(applying: plan, to: page, ink: ink, style: style, keepingSourceIn: &sourceDocuments) else { return false }
+        guard let newPage = PageComposer.page(applying: plan, to: page, ink: ink, style: style, keepingSourceIn: &sourceDocuments) else { return false }
         let spaces = page.addedSpaces.filter { $0.rotation == plan.rotation }
         mark(newPage, with: GapPlanner.spaces(
             spaces, afterOpeningAt: Double(plan.writingArea.minY), height: Double(height),
@@ -109,7 +109,7 @@ final class PDFKitEngine: PDFEngine {
             strips.contains { $0.intersects(item) }
         }
         let plan = GapPlanner.plan(removing: space, pageBox: box, closingBelow: closes)
-        guard let newPage = PageFactory.page(applying: plan, to: page, ink: ink, style: .blank, keepingSourceIn: &sourceDocuments) else { return false }
+        guard let newPage = PageComposer.page(applying: plan, to: page, ink: ink, style: .blank, keepingSourceIn: &sourceDocuments) else { return false }
         let spaces = page.addedSpaces.filter { $0.rotation == space.rotation }
         mark(newPage, with: GapPlanner.spaces(spaces, afterRemoving: space, closingBelow: closes, pageWidth: width))
         replacePage(at: index, with: newPage)
@@ -121,7 +121,7 @@ final class PDFKitEngine: PDFEngine {
         guard let page = document.page(at: index) else { return [] }
         let plan = GapPlanner.plan(removing: space, pageBox: page.bounds(for: .cropBox))
         return (page.annotations + ink).filter { annotation in
-            annotation.type != "Popup" && !SpaceMarker.isMarker(annotation) && PageFactory.isRemoved(annotation, by: plan)
+            annotation.type != "Popup" && !annotation.isInkfoldRecord && PageComposer.isRemoved(annotation, by: plan)
         }
     }
 
@@ -140,7 +140,7 @@ final class PDFKitEngine: PDFEngine {
 
     /// The boxes of everything printed, drawn or written on a page, as `mapper` shows it.
     private func contents(of page: PDFPage, ink: [PDFAnnotation], mapper: PageSpaceMapper) -> [CGRect] {
-        let markup = (page.annotations + ink).filter { $0.type != "Popup" && !SpaceMarker.isMarker($0) }.map(\.bounds)
+        let markup = (page.annotations + ink).filter { $0.type != "Popup" && !$0.isInkfoldRecord }.map(\.bounds)
         let shown = page.inkfoldMapper
         let found = PictureFinder.find(on: page)
         let printed = GapPlanner.pictures(in: found.images + found.shapes, pageHeight: Double(shown.displaySize.height)) + page.printedLines

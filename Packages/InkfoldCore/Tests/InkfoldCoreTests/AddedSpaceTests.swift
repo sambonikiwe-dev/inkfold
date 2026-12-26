@@ -182,8 +182,8 @@ final class AddedSpaceTests: XCTestCase {
         ys.map { CGRect(x: left, y: $0 - 0.25, width: right - left, height: 0.5) }
     }
 
-    private func unrecorded(_ rules: [CGRect], lines: [CGRect] = [], height: CGFloat = 912) -> [AddedSpace] {
-        GapPlanner.unrecordedSpaces(rules: rules, lines: lines, pictures: [], recorded: [], rotation: 0, pageSize: CGSize(width: 612, height: height))
+    private func unrecorded(_ rules: [CGRect], windows: [CGRect] = []) -> [AddedSpace] {
+        GapPlanner.unrecordedSpaces(rules: rules, windows: windows, recorded: [], rotation: 0, pageSize: CGSize(width: 612, height: 912))
     }
 
     func testOlderLinesAreRecognisedByTheirRules() {
@@ -202,16 +202,13 @@ final class AddedSpaceTests: XCTestCase {
     }
 
     func testOlderLinesInAColumnFindWhereTheirBlockEnded() throws {
-        var lines: [CGRect] = []
-        for row in 0..<10 {
-            let y = CGFloat(100 + row * 20)
-            lines.append(CGRect(x: 50, y: y, width: 240, height: 12))
-            lines.append(CGRect(x: 322, y: y < 200 ? y : y + 120, width: 240, height: 12))
-        }
-        let footer = CGRect(x: 200, y: 820, width: 220, height: 12)
-        let found = unrecorded(rules(at: [222, 246, 270, 294], from: 329.75, to: 588.25), lines: lines + [footer])
+        let windows = [
+            CGRect(x: 0, y: 0, width: 612, height: 198), CGRect(x: 306, y: 318, width: 306, height: 98),
+            CGRect(x: 0, y: 198, width: 306, height: 98), CGRect(x: 0, y: 416, width: 612, height: 496)
+        ]
+        let found = unrecorded(rules(at: [222, 246, 270, 294], from: 329.75, to: 588.25), windows: windows)
         let space = try XCTUnwrap(found.first)
         XCTAssertEqual(space.area, CGRect(x: 306, y: 198, width: 306, height: 120))
-        XCTAssertEqual(space.blockEnd, 292 + 4 + 120, accuracy: 1e-6)
+        XCTAssertEqual(space.blockEnd, 416, accuracy: 1e-6)
     }
 }

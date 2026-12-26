@@ -52,11 +52,24 @@ final class RemoveLinesTests: XCTestCase {
         try XCTUnwrap(session.engine.document.page(at: 0))
     }
 
-    private func wordsY(_ words: String, in session: DocumentSession) throws -> CGFloat {
-        let found = session.engine.document.findString(words, withOptions: [])
-        XCTAssertEqual(found.count, 1, "\"\(words)\" shows \(found.count) times")
+    private func wordsY(_ words: String, in session: DocumentSession, line: UInt = #line) throws -> CGFloat {
+        let found = session.search(words)
+        XCTAssertEqual(found.count, 1, "\"\(words)\" shows \(found.count) times", line: line)
         let page = try page(session)
-        return page.inkfoldMapper.toDisplay(try XCTUnwrap(found.first).bounds(for: page)).minY
+        return page.inkfoldMapper.toDisplay(try XCTUnwrap(found.first).selection.bounds(for: page)).minY
+    }
+
+    /// The page's rows that hold anything dark in the left and in the right half.
+    private func darkRows(on page: PDFPage) throws -> [[Int]] {
+        let size = page.inkfoldMapper.displaySize
+        let image = try XCTUnwrap(PageThumbnailer.render(page, drawing: PKDrawing(), fitting: size, scale: 1))
+        return [60..<290, 330..<560].map { columns in
+            (0..<Int(size.height)).filter { y in
+                stride(from: columns.lowerBound, to: columns.upperBound, by: 2).contains { x in
+                    (PixelColour(at: CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5), in: image)?.brightness ?? 1) < 0.7
+                }
+            }
+        }
     }
 
     private func waitForUndoGroup() {
@@ -113,13 +126,13 @@ final class RemoveLinesTests: XCTestCase {
     private func withoutRecords(_ session: DocumentSession) throws -> Data {
         let document = try XCTUnwrap(PDFDocument(data: XCTUnwrap(session.exportData())))
         let page = try XCTUnwrap(document.page(at: 0))
-        page.annotations.filter(SpaceMarker.isMarker).forEach(page.removeAnnotation)
+        page.annotations.filter(\.isInkfoldRecord).forEach(page.removeAnnotation)
         return try XCTUnwrap(document.dataRepresentation())
     }
 
     func testLinesAddedBeforeThereWasARecordAreRecognised() throws {
         let session = try openSession(paragraphs())
-        let before = try wordsY("Closing words", in: session)
+        let before = try darkRows(on: page(session))
         session.addSpace(onPage: 0, atDisplayY: 300)
         session.addMoreSpace()
         let old = try openSession(withoutRecords(session))
@@ -128,23 +141,20 @@ final class RemoveLinesTests: XCTestCase {
         old.chooseSpace(onPage: 0, at: CGPoint(x: 300, y: 350))
         old.removeSpace()
         XCTAssertEqual(old.spacePlacement, .removed(lines: 10))
-        XCTAssertEqual(try wordsY("Closing words", in: old), before, accuracy: 0.5)
+        XCTAssertEqual(try darkRows(on: page(old)), before)
     }
 
     func testOlderLinesInAColumnComeOut() throws {
         let session = try openSession(columns())
-        let last = try wordsY("Right column line number 9", in: session)
-        let footer = try wordsY("A footer", in: session)
+        let before = try darkRows(on: page(session))
         session.addSpace(onPage: 0, atDisplayY: 170, displayX: 450)
-        XCTAssertEqual(try wordsY("Right column line number 9", in: session), last + 120, accuracy: 0.5)
+        XCTAssertNotEqual(try darkRows(on: page(session)), before)
         let old = try openSession(withoutRecords(session))
         let rules = PictureFinder.find(on: try page(old)).rules
         let space = try XCTUnwrap(try page(old).addedSpaces.first, "Rules found: \(rules)")
         old.chooseSpace(onPage: 0, at: CGPoint(x: space.area.midX, y: space.area.midY))
         old.removeSpace()
-        XCTAssertEqual(try wordsY("Right column line number 9", in: old), last, accuracy: 0.5)
-        XCTAssertEqual(try wordsY("Left column line number 9", in: old), last, accuracy: 0.5)
-        XCTAssertEqual(try wordsY("A footer", in: old), footer, accuracy: 0.5)
+        XCTAssertEqual(try darkRows(on: page(old)), before)
     }
 
     func testAPageOfRuledPaperIsNotAddedLines() throws {
@@ -174,6 +184,44 @@ final class RemoveLinesTests: XCTestCase {
             XCTAssertEqual(try wordsY("Left column line number 9", in: session), last, accuracy: 0.5)
             XCTAssertEqual(try wordsY("A footer", in: session), footer, accuracy: 0.5)
         }
+    }
+
+    /// Every part of a page with added lines is the whole original behind a
+    /// window, so its hidden text must not turn up in searches or highlights.
+    func testHiddenCopiesOfTheTextAreNeverFoundOrHighlighted() throws {
+        let first = try openSession(columns())
+        first.addSpace(onPage: 0, atDisplayY: 170, displayX: 450)
+        let session = try openSession(XCTUnwrap(first.exportData()))
+        let page = try page(session)
+        XCTAssertNotNil(PageComposer.stored(for: page), "Saving changed the page, so its original isn't trusted")
+        for number in 0..<10 {
+            XCTAssertEqual(session.search("Right column line number \(number)").count, 1)
+            XCTAssertEqual(session.search("Left column line number \(number)").count, 1)
+        }
+        XCTAssertEqual(page.printedLines.count, 21, "\(page.printedLines)")
+
+        session.tool = .highlighter
+        session.snapsToText = true
+        let y = try wordsY("Right column line number 6", in: session) + 8
+        let stroke = TestPDFs.stroke(from: CGPoint(x: 345, y: y), to: CGPoint(x: 500, y: y), width: 12, ink: .marker)
+        try XCTUnwrap(session.textSnap(for: stroke, on: page))()
+        XCTAssertEqual(session.lastHighlight?.text, "Right column line number 6")
+    }
+
+    func testTakingEveryLineOutGivesTheOriginalPageBack() throws {
+        let session = try openSession(columns())
+        let size = try XCTUnwrap(session.exportData()).count
+        for _ in 0..<4 {
+            session.addSpace(onPage: 0, atDisplayY: 170, displayX: 450)
+            session.addMoreSpace()
+            session.addSpace(onPage: 0, atDisplayY: 210, displayX: 100)
+        }
+        while let space = try page(session).addedSpaces.first {
+            session.chooseSpace(onPage: 0, at: CGPoint(x: space.area.midX, y: space.area.midY))
+            session.removeSpace()
+        }
+        XCTAssertEqual(try page(session).annotations.count, 0)
+        XCTAssertLessThan(try XCTUnwrap(session.exportData()).count, size * 2, "The page still carries copies of itself")
     }
 
     func testWritingInTheLinesIsAskedAboutAndUndoBringsItBack() throws {

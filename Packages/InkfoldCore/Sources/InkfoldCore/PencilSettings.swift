@@ -51,8 +51,8 @@ public struct PencilToolSwitch: Equatable {
 
 /// Decides how much of the page's movement to hold back under the writing hand.
 /// Everything stops while the Pencil or the flat of a hand touches the screen.
-/// One wide touch alone may be the edge of a resting hand or just a thumb, so it
-/// only stops one-finger scrolling, and a second finger can still zoom.
+/// One wide touch alone may be the edge of a resting hand or a thumb laid flat,
+/// so it only stops one-finger scrolling, and a second finger can still zoom.
 public enum ScrollLock {
     public enum Hold: Equatable {
         case nothing
@@ -60,7 +60,9 @@ public enum ScrollLock {
         case everything
     }
 
-    public static let palmRadius: Double = 30
+    /// Fingers and thumbs measure about 20 to 42 points across their widest
+    /// radius, so only something wider can be part of a resting hand.
+    public static let palmRadius: Double = 45
     public static let handRadius: Double = 60
 
     public static func isPalm(majorRadius: Double) -> Bool {

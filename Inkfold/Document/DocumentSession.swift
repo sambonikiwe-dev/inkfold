@@ -130,6 +130,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     @Published var asksToRemoveWriting = false
     private var selectedSpace: AddedSpace?
     private var knownSpaces: [ObjectIdentifier: [AddedSpace]] = [:]
+    private let shownText = ShownText()
     @Published private(set) var lastHighlight: LastHighlight?
 
     private let file: DocumentFile
@@ -337,10 +338,14 @@ final class DocumentSession: ObservableObject, Identifiable {
             return passage
         }
         guard TextSnap.isMarkingStroke(bounds),
-              let found = page.selection(for: TextSnap.searchArea(for: bounds, mark: mark)) else { return nil }
+              let found = page.selection(for: TextSnap.searchArea(for: bounds, mark: mark)).flatMap(onlyShown) else { return nil }
         let lines = found.selectionsByLine().filter { !($0.string ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
         guard let index = TextSnap.markedLine(in: lines.map { $0.bounds(for: page) }, stroke: bounds, mark: mark) else { return nil }
         return lines[index]
+    }
+
+    private func onlyShown(_ selection: PDFSelection) -> PDFSelection? {
+        shownText.shown(selection, in: engine.document)
     }
 
     /// Every printed line beside or under a stroke that runs down the page, as
@@ -348,7 +353,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     private func passage(markedBy stroke: CGRect, on page: PDFPage) -> PDFSelection? {
         let box = page.bounds(for: .cropBox)
         let band = CGRect(x: box.minX, y: stroke.minY - 6, width: box.width, height: stroke.height + 12)
-        guard let found = page.selection(for: band) else { return nil }
+        guard let found = page.selection(for: band).flatMap(onlyShown) else { return nil }
         let lines = found.selectionsByLine().filter { !($0.string ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
         guard let covered = TextSnap.passageLines(in: lines.map { $0.bounds(for: page) }, stroke: stroke) else { return nil }
         let result = PDFSelection(document: engine.document)
@@ -379,7 +384,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     }
 
     func applyTextMarkup(_ kind: TextMarkupKind) {
-        guard let pdfView, let selection = pdfView.currentSelection, !(selection.string ?? "").isEmpty else { return }
+        guard let pdfView, let selection = pdfView.currentSelection.flatMap(onlyShown), !(selection.string ?? "").isEmpty else { return }
         let colour = kind == .highlight ? palette.colour(for: .highlighter) : palette.colour(for: .pen)
         let added = engine.addTextMarkup(kind, selection: selection, color: colour.uiColor)
         guard !added.isEmpty else { return }
@@ -394,7 +399,7 @@ final class DocumentSession: ObservableObject, Identifiable {
 
     /// Highlights the selected text and opens it for tagging as a research excerpt.
     func tagSelection() {
-        guard let pdfView, let selection = pdfView.currentSelection,
+        guard let pdfView, let selection = pdfView.currentSelection.flatMap(onlyShown),
               let text = selection.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty,
               let page = selection.pages.first else { return }
         let pageIndex = engine.document.index(for: page)
@@ -498,7 +503,7 @@ final class DocumentSession: ObservableObject, Identifiable {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return [] }
         let matches = engine.document.findString(query, withOptions: [.caseInsensitive, .diacriticInsensitive])
-        return matches.prefix(300).compactMap { selection in
+        return matches.lazy.filter { self.onlyShown($0) != nil }.prefix(300).compactMap { selection in
             guard let page = selection.pages.first else { return nil }
             let context = (selection.copy() as? PDFSelection) ?? selection
             context.extend(atStart: 40)
@@ -781,6 +786,7 @@ final class DocumentSession: ObservableObject, Identifiable {
         lastHighlight = nil
         spacePlacement = .idle
         knownSpaces.removeAll()
+        shownText.reset()
         pageCount = engine.pageCount
         currentPageIndex = min(currentPageIndex, max(pageCount - 1, 0))
         structureVersion += 1
@@ -817,6 +823,7 @@ final class DocumentSession: ObservableObject, Identifiable {
         spacePlacement = .idle
         asksToRemoveWriting = false
         knownSpaces.removeAll()
+        shownText.reset()
         currentPageIndex = index
         structureVersion += 1
         reloadPDFView(keepingViewAt: (index, displayY))

@@ -11,16 +11,22 @@ enum SpaceMarker {
     static func annotation(for space: AddedSpace, pageBox: CGRect) -> PDFAnnotation {
         let mapper = PageSpaceMapper(pageBox: pageBox, rotation: space.rotation)
         let middle = mapper.toPDF(CGPoint(x: space.area.midX, y: space.area.midY))
-        let marker = PDFAnnotation(bounds: CGRect(x: middle.x - 0.5, y: middle.y - 0.5, width: 1, height: 1), forType: .square, withProperties: nil)
-        let border = PDFBorder()
-        border.lineWidth = 0
-        marker.border = border
-        marker.color = .clear
-        marker.shouldDisplay = false
-        marker.shouldPrint = false
-        marker.userName = InkKeys.author
+        let marker = invisible(at: middle)
         marker.setValue(space.record, forAnnotationKey: key)
         return marker
+    }
+
+    /// A one-point annotation that neither Inkfold nor other PDF apps show or print.
+    static func invisible(at middle: CGPoint) -> PDFAnnotation {
+        let annotation = PDFAnnotation(bounds: CGRect(x: middle.x - 0.5, y: middle.y - 0.5, width: 1, height: 1), forType: .square, withProperties: nil)
+        let border = PDFBorder()
+        border.lineWidth = 0
+        annotation.border = border
+        annotation.color = .clear
+        annotation.shouldDisplay = false
+        annotation.shouldPrint = false
+        annotation.userName = InkKeys.author
+        return annotation
     }
 
     static func isMarker(_ annotation: PDFAnnotation) -> Bool {
@@ -36,6 +42,11 @@ enum SpaceMarker {
     }
 }
 
+extension PDFAnnotation {
+    /// True for the notes Inkfold keeps for itself, which are never shown or listed.
+    var isInkfoldRecord: Bool { SpaceMarker.isMarker(self) || PageComposer.isRecord(self) }
+}
+
 extension PDFPage {
     /// The writing lines added to this page, with a record or recognised from
     /// the rules Inkfold drew before it kept one.
@@ -47,23 +58,21 @@ extension PDFPage {
         let size = inkfoldMapper.displaySize
         let turned = recorded.filter { $0.rotation == PageSpaceMapper.normalize(rotation) }
         return recorded + GapPlanner.unrecordedSpaces(
-            rules: found.rules,
-            lines: printedLines,
-            pictures: GapPlanner.pictures(in: found.images + found.shapes, pageHeight: Double(size.height)),
-            recorded: turned,
-            rotation: rotation,
-            pageSize: size
+            rules: found.rules, windows: found.windows, recorded: turned, rotation: rotation, pageSize: size
         )
     }
 
-    /// The boxes of the printed lines on this page, in display space.
+    /// The boxes of the printed lines that show on this page, in display space.
     var printedLines: [CGRect] {
-        guard let text = string, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let all = selection(for: bounds(for: .cropBox)) else { return [] }
         let mapper = inkfoldMapper
-        return all.selectionsByLine().compactMap { line in
-            let rect = mapper.toDisplay(line.bounds(for: self))
-            return rect.height > 0.5 ? rect : nil
+        let boxes: [CGRect]
+        if let shown = ShownText.lines(on: self) {
+            boxes = shown.map(\.box)
+        } else {
+            guard let text = string, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  let all = selection(for: bounds(for: .cropBox)) else { return [] }
+            boxes = all.selectionsByLine().map { $0.bounds(for: self) }
         }
+        return boxes.map { mapper.toDisplay($0) }.filter { $0.height > 0.5 }
     }
 }

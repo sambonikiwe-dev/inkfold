@@ -3,12 +3,15 @@ import InkfoldCore
 import PDFKit
 
 /// Finds the pictures and drawn shapes on a page by reading its content, so
-/// writing space can open around them. Boxes are in the page's display space.
+/// writing space can open around them. It also finds the rules Inkfold drew for
+/// added lines and the windows content is clipped to. Boxes are in the page's
+/// display space.
 enum PictureFinder {
     struct Found: Equatable {
         var images: [CGRect] = []
         var shapes: [CGRect] = []
         var rules: [CGRect] = []
+        var windows: [CGRect] = []
     }
 
     static func find(on page: PDFPage) -> Found {
@@ -19,7 +22,8 @@ enum PictureFinder {
         return Found(
             images: reader.images.map { mapper.toDisplay($0) },
             shapes: reader.shapes.map { mapper.toDisplay($0) },
-            rules: reader.rules.map { mapper.toDisplay($0) }
+            rules: reader.rules.map { mapper.toDisplay($0) },
+            windows: reader.windows.map { mapper.toDisplay($0) }
         )
     }
 }
@@ -36,6 +40,7 @@ private final class ContentReader {
     private(set) var images: [CGRect] = []
     private(set) var shapes: [CGRect] = []
     private(set) var rules: [CGRect] = []
+    private(set) var windows: [CGRect] = []
     private var state: State
     private var saved: [State] = []
     private var path = CGRect.null
@@ -158,6 +163,7 @@ private final class ContentReader {
 
     private func endPath() {
         if clipsToPath {
+            windows.append(path)
             state.clip = state.clip.intersection(path)
         }
         path = .null

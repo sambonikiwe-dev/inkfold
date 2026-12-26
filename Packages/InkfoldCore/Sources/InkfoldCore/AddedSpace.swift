@@ -187,9 +187,10 @@ extension GapPlanner {
 
     /// Finds lines added before Inkfold kept a record of them, from the rules it
     /// drew: sets of exactly four, `lineSpacing` apart, for every five lines. A
-    /// ruled page has more in a row, so it is never mistaken for added lines.
+    /// ruled page has more in a row, so it is never mistaken for added lines. The
+    /// `windows` its content was drawn through show where a column's block ended.
     public static func unrecordedSpaces(
-        rules: [CGRect], lines: [CGRect], pictures: [CGRect], recorded: [AddedSpace], rotation: Int, pageSize: CGSize
+        rules: [CGRect], windows: [CGRect], recorded: [AddedSpace], rotation: Int, pageSize: CGSize
     ) -> [AddedSpace] {
         let width = Double(pageSize.width)
         let free = rules.filter { rule in
@@ -215,7 +216,8 @@ extension GapPlanner {
                 let area = CGRect(x: left, y: band.lowerBound, width: right - left, height: band.upperBound - band.lowerBound)
                 var space = AddedSpace(rotation: rotation, area: area, blockEnd: band.upperBound)
                 if !space.spansPage(width: width) {
-                    space.blockEnd = blockEnd(of: space, lines: lines, pictures: pictures, pageSize: pageSize)
+                    let below = windows.filter { Double($0.width) > width - 1 && Double($0.minY) >= space.bottom - slack }
+                    space.blockEnd = below.map { Double($0.minY) }.min() ?? Double(pageSize.height)
                 }
                 found.append(space)
             }
@@ -244,19 +246,5 @@ extension GapPlanner {
             }
         }
         return result
-    }
-
-    /// Where the block below unrecorded lines ends, worked out the way it was when
-    /// they went in: with everything they pushed down put back up.
-    static func blockEnd(of space: AddedSpace, lines: [CGRect], pictures: [CGRect], pageSize: CGSize) -> Double {
-        func before(_ box: CGRect) -> CGRect {
-            let beside = Double(box.maxX) <= space.column.lowerBound + 1 || Double(box.minX) >= space.column.upperBound - 1
-            return beside || Double(box.minY) < space.bottom - 1 ? box : box.offsetBy(dx: 0, dy: CGFloat(-space.height))
-        }
-        let end = columnEnd(
-            below: space.top, column: space.column, lines: lines.map(before), pictures: pictures.map(before),
-            pageWidth: Double(pageSize.width), pageHeight: Double(pageSize.height) - space.height
-        )
-        return end + space.height
     }
 }

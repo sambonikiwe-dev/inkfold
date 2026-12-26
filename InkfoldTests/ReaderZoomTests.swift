@@ -95,7 +95,7 @@ final class ReaderZoomTests: XCTestCase {
 
     func testAThumbAndFingerZoomWhileAPenIsOn() throws {
         let (touches, scroll) = try guardedReader()
-        let thumb = FakeTouch(radius: 41.6)
+        let thumb = FakeTouch(radius: 52)
         touches.touchesBegan([thumb], with: UIEvent())
         XCTAssertEqual(scroll.pinchGestureRecognizer?.isEnabled, true)
         XCTAssertEqual(scroll.panGestureRecognizer.minimumNumberOfTouches, 2, "A lone wide touch shouldn't scroll")
