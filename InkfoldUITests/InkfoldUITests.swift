@@ -128,8 +128,8 @@ final class InkfoldUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 10), "No way to back out of adding space. Screen:\n\(app.debugDescription)")
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.55)).tap()
         XCTAssertTrue(app.buttons["Add 5 more lines"].waitForExistence(timeout: 10), "Tapping the page didn't add space. Screen:\n\(app.debugDescription)")
-        let changed = NSPredicate(format: "label == 'Edited' OR label == 'Saving…'")
-        XCTAssertTrue(app.staticTexts.matching(changed).firstMatch.waitForExistence(timeout: 10), "Adding space didn't change the file")
+        let added = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Added 5 lines'")).firstMatch
+        XCTAssertTrue(added.waitForExistence(timeout: 10), "Adding space didn't change the page. Screen:\n\(app.debugDescription)")
         XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 15), "The taller page didn't save")
         openPages(app)
         XCTAssertTrue(app.staticTexts["Page 2"].exists)
