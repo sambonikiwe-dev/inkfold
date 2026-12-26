@@ -81,10 +81,11 @@ final class PDFKitEngine: PDFEngine {
     }
 
     /// Opens a band of writing space `height` points tall at `displayY` on the
-    /// page, pushing what is below it down.
-    func insertGap(atPage index: Int, displayY: CGFloat, height: CGFloat, style: PaperStyle) -> Bool {
+    /// page, pushing what is below it down, across the page or in one column
+    /// as far as `columnEnd`.
+    func insertGap(atPage index: Int, displayY: CGFloat, height: CGFloat, column: ClosedRange<Double>? = nil, columnEnd: Double? = nil, style: PaperStyle) -> Bool {
         guard let page = document.page(at: index), height > 0 else { return false }
-        let plan = GapPlanner.plan(pageBox: page.bounds(for: .cropBox), rotation: page.rotation, atDisplayY: Double(displayY), height: Double(height))
+        let plan = GapPlanner.plan(pageBox: page.bounds(for: .cropBox), rotation: page.rotation, atDisplayY: Double(displayY), height: Double(height), column: column, columnEnd: columnEnd)
         guard let newPage = PageFactory.page(opening: plan, in: page, style: style, keepingSourceIn: &sourceDocuments) else { return false }
         document.removePage(at: index)
         document.insert(newPage, at: index)

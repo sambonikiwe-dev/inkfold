@@ -121,6 +121,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     }
     @Published private(set) var copyState: CopyState
     @Published private(set) var spacePlacement: SpacePlacement = .idle
+    private var spaceColumn: (range: ClosedRange<Double>, end: Double)?
     @Published private(set) var lastHighlight: LastHighlight?
 
     private let file: DocumentFile
@@ -160,11 +161,11 @@ final class DocumentSession: ObservableObject, Identifiable {
     func pencilKitTool(for tool: MarkupTool) -> PKTool? {
         switch tool {
         case .pen:
-            return PKInkingTool(.pen, color: palette.colour(for: .pen).uiColor, width: CGFloat(palette.width(for: .pen)))
+            return PKInkingTool(.pen, color: palette.colour(for: .pen).uiColor, width: Self.penWidth(palette.width(for: .pen)))
         case .highlighter:
             return PKInkingTool(.marker, color: palette.colour(for: .highlighter).uiColor, width: CGFloat(palette.width(for: .highlighter)))
         case .underline:
-            return PKInkingTool(.pen, color: palette.colour(for: .underline).uiColor, width: CGFloat(palette.width(for: .underline)))
+            return PKInkingTool(.pen, color: palette.colour(for: .underline).uiColor, width: Self.penWidth(palette.width(for: .underline)))
         case .eraser:
             return PKEraserTool(.vector)
         case .lasso:
@@ -172,6 +173,11 @@ final class DocumentSession: ObservableObject, Identifiable {
         case .textMarkup, .note:
             return nil
         }
+    }
+
+    /// A pen width in page points, kept within what PencilKit's pen can draw.
+    static func penWidth(_ width: Double) -> CGFloat {
+        max(CGFloat(width), PKInkingTool.InkType.pen.validWidthRange.lowerBound)
     }
 
     func configure(_ overlay: PageCanvasView) {
@@ -552,20 +558,32 @@ final class DocumentSession: ObservableObject, Identifiable {
         guard let pdfView, let page = pdfView.page(for: viewPoint, nearest: true) else { return }
         let index = engine.document.index(for: page)
         guard index != NSNotFound else { return }
-        let displayY = page.inkfoldMapper.toDisplay(pdfView.convert(viewPoint, to: page)).y
-        addSpace(onPage: index, atDisplayY: displayY)
+        let display = page.inkfoldMapper.toDisplay(pdfView.convert(viewPoint, to: page))
+        addSpace(onPage: index, atDisplayY: display.y, displayX: display.x)
     }
 
     /// Opens five ruled lines at `displayY` on the page, moved below any printed
-    /// line the spot falls in, and pushes what is underneath down.
-    func addSpace(onPage index: Int, atDisplayY displayY: CGFloat) {
+    /// line the spot falls in, and pushes what is underneath down. On a page set
+    /// in columns, a tap at `displayX` opens the lines in that column only.
+    func addSpace(onPage index: Int, atDisplayY displayY: CGFloat, displayX: CGFloat? = nil) {
         guard let page = engine.document.page(at: index) else { return }
-        let height = page.inkfoldMapper.displaySize.height
-        let y = GapPlanner.snap(Double(displayY), pageHeight: Double(height), avoiding: textLineRanges(on: page))
+        let size = page.inkfoldMapper.displaySize
+        let lines = textLines(on: page)
+        let column = displayX.flatMap { x in
+            GapPlanner.column(atX: Double(x), y: Double(displayY), lines: lines, pageWidth: Double(size.width))
+        }
+        let avoiding = lines.filter { line in
+            guard let column else { return true }
+            return Double(line.maxX) > column.lowerBound && Double(line.minX) < column.upperBound
+        }.map { Double($0.minY)...Double($0.maxY) }
+        let y = GapPlanner.snap(Double(displayY), pageHeight: Double(size.height), avoiding: avoiding)
+        spaceColumn = column.map { column in
+            (column, GapPlanner.columnEnd(below: y, column: column, lines: lines, pageWidth: Double(size.width), pageHeight: Double(size.height)))
+        }
         insertSpace(onPage: index, atDisplayY: CGFloat(y), lines: GapPlanner.linesPerStep, total: GapPlanner.linesPerStep)
     }
 
-    /// Grows the space just added by another five lines.
+    /// Grows the space just added by another five lines, in the same column.
     func addMoreSpace() {
         guard case .added(let index, let endY, let lines) = spacePlacement else { return }
         insertSpace(onPage: index, atDisplayY: endY, lines: GapPlanner.linesPerStep, total: lines + GapPlanner.linesPerStep)
@@ -574,10 +592,14 @@ final class DocumentSession: ObservableObject, Identifiable {
     private func insertSpace(onPage index: Int, atDisplayY y: CGFloat, lines: Int, total: Int) {
         let height = CGFloat(GapPlanner.height(forLines: lines))
         let style = spaceStyle
+        let column = spaceColumn
         var added = false
         editPages(keepingViewAt: (index, y)) { engine in
-            added = engine.insertGap(atPage: index, displayY: y, height: height, style: style)
+            added = engine.insertGap(atPage: index, displayY: y, height: height, column: column?.range, columnEnd: column?.end, style: style)
             return added
+        }
+        if added, let column {
+            spaceColumn = (column.range, column.end + Double(height))
         }
         spacePlacement = added ? .added(pageIndex: index, endY: y + height, lines: total) : .idle
         applyToolToOverlays()
@@ -588,14 +610,13 @@ final class DocumentSession: ObservableObject, Identifiable {
         return chosen == .cornell ? .lined : chosen
     }
 
-    private func textLineRanges(on page: PDFPage) -> [ClosedRange<Double>] {
+    private func textLines(on page: PDFPage) -> [CGRect] {
         guard let text = page.string, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let all = page.selection(for: page.bounds(for: .cropBox)) else { return [] }
         let mapper = page.inkfoldMapper
         return all.selectionsByLine().compactMap { line in
             let rect = mapper.toDisplay(line.bounds(for: page))
-            guard rect.height > 0.5 else { return nil }
-            return Double(rect.minY)...Double(rect.maxY)
+            return rect.height > 0.5 ? rect : nil
         }
     }
 
