@@ -192,13 +192,15 @@ struct MarkupToolbar: View {
 
     private var lassoControls: some View {
         HStack(spacing: 10) {
-            Picker("Lasso action", selection: $session.lassoRecolours) {
-                Text("Move").tag(false)
-                Text("Recolour").tag(true)
+            Picker("Lasso action", selection: $session.lassoAction) {
+                ForEach(LassoAction.allCases) { action in
+                    Text(action.title).tag(action)
+                }
             }
             .pickerStyle(.segmented)
-            .frame(width: 190)
-            if session.lassoRecolours {
+            .frame(width: 250)
+            switch session.lassoAction {
+            case .recolour:
                 ForEach(Array(ToolPalette.penColours.enumerated()), id: \.offset) { index, colour in
                     Button {
                         session.recolourIndex = index
@@ -209,7 +211,9 @@ struct MarkupToolbar: View {
                     .accessibilityValue(ToolPalette.penColourNames[index])
                 }
                 hint("Circle strokes to recolour them")
-            } else {
+            case .tidy:
+                hint(session.tidyMessage ?? "Circle a line of writing to tidy it")
+            case .move:
                 hint("Circle strokes, then drag to move them")
             }
         }

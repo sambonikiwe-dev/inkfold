@@ -250,6 +250,15 @@ final class InkfoldUITests: XCTestCase {
         }
     }
 
+    func testLassoOffersTidy() {
+        let app = openSample()
+        press(app.buttons["Lasso"])
+        press(app.buttons["Tidy"])
+        if !app.staticTexts["Circle a line of writing to tidy it"].waitForExistence(timeout: 10) {
+            XCTFail("The tidy hint didn't appear. Screen:\n\(app.debugDescription)")
+        }
+    }
+
     func testPencilSettingsOpenFromTheMoreMenu() {
         let app = openSample()
         press(app.buttons["More"])
