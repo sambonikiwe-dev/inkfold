@@ -68,6 +68,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     let displayName: String
     let engine: PDFKitEngine
     let ink = InkStore()
+    let autoTidy = AutoTidy()
     let undoManager = UndoManager()
     let overlayProvider = InkOverlayProvider()
     let thumbnailChanges = ThumbnailChanges()
@@ -110,6 +111,12 @@ final class DocumentSession: ObservableObject, Identifiable {
         }
     }
     @Published var tidyMessage: String?
+    @Published var tidiesAsYouWrite: Bool {
+        didSet {
+            autoTidy.forgetWaiting()
+            Preferences.tidiesAsYouWrite = tidiesAsYouWrite
+        }
+    }
     @Published var recolourIndex = 0
     @Published var notice: String?
     @Published var excerptDraft: ExcerptDraft?
@@ -161,8 +168,10 @@ final class DocumentSession: ObservableObject, Identifiable {
         squeezeAction = Preferences.squeezeAction
         snapsToText = Preferences.snapsToText
         lineMark = Preferences.lineMark
+        tidiesAsYouWrite = Preferences.tidiesAsYouWrite
         copyState = FileSource.isLocalCopy(path: file.url.path, appContainerPath: NSHomeDirectory()) ? .localOnly : .original
         overlayProvider.session = self
+        autoTidy.session = self
         ink.liftAll(in: engine.document)
     }
 
@@ -237,6 +246,7 @@ final class DocumentSession: ObservableObject, Identifiable {
 
     func inkDidChange(on page: PDFPage, drawing: PKDrawing) {
         ink.update(page, drawing: drawing)
+        autoTidy.inkChanged(on: page)
         thumbnailChanges.pageChanged(page)
         markEdited()
     }
@@ -254,6 +264,7 @@ final class DocumentSession: ObservableObject, Identifiable {
         _ = ink.lift(page)
         ink.update(page, drawing: drawing)
         overlayProvider.overlay(for: page)?.setDrawing(drawing)
+        autoTidy.inkChanged(on: page)
         thumbnailChanges.pageChanged(page)
         undoManager.registerUndo(withTarget: self) { session in
             session.replaceDrawing(on: page, with: previous, undoingTo: drawing)
@@ -898,6 +909,7 @@ enum Preferences {
     private static let squeezeKey = "pencilSqueezeAction"
     private static let snapKey = "snapsToText"
     private static let lineMarkKey = "lineMark"
+    private static let autoTidyKey = "tidiesAsYouWrite"
 
     static var palette: ToolPalette {
         get {
@@ -923,6 +935,11 @@ enum Preferences {
     static var snapsToText: Bool {
         get { UserDefaults.standard.object(forKey: snapKey) as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: snapKey) }
+    }
+
+    static var tidiesAsYouWrite: Bool {
+        get { UserDefaults.standard.bool(forKey: autoTidyKey) }
+        set { UserDefaults.standard.set(newValue, forKey: autoTidyKey) }
     }
 
     static var lineMark: TextLineMark {

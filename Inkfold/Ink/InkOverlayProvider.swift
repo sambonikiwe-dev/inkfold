@@ -31,6 +31,16 @@ final class InkOverlayProvider: NSObject, PDFPageOverlayViewProvider {
             overlay.onStrokeAdded = { [weak session] page, stroke in
                 session?.textSnap(for: stroke, on: page)
             }
+            overlay.onInkAdded = { [weak session] page, strokes in
+                session?.autoTidy.strokesAdded(strokes, on: page)
+            }
+            overlay.onPenChange = { [weak session] isDown in
+                if isDown {
+                    session?.autoTidy.penDown()
+                } else {
+                    session?.autoTidy.penUp()
+                }
+            }
         }
         session.configure(overlay)
         views[key] = overlay

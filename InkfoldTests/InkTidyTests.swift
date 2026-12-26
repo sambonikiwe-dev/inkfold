@@ -11,10 +11,12 @@ final class InkTidyTests: XCTestCase {
     override func setUpWithError() throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        UserDefaults.standard.removeObject(forKey: "tidiesAsYouWrite")
     }
 
     override func tearDownWithError() throws {
         try? FileManager.default.removeItem(at: folder)
+        UserDefaults.standard.removeObject(forKey: "tidiesAsYouWrite")
     }
 
     private func openSession() throws -> DocumentSession {
@@ -25,7 +27,7 @@ final class InkTidyTests: XCTestCase {
     }
 
     /// A stroke through `points`, thicker and pressed harder towards its end.
-    private func stroke(_ points: [CGPoint], colour: UIColor = .blue) -> PKStroke {
+    private func stroke(_ points: [CGPoint], writtenAt date: Date) -> PKStroke {
         let path = points.enumerated().map { offset, location -> PKStrokePoint in
             let share = CGFloat(offset) / CGFloat(max(points.count - 1, 1))
             return PKStrokePoint(
@@ -38,24 +40,54 @@ final class InkTidyTests: XCTestCase {
                 altitude: .pi / 3
             )
         }
-        return PKStroke(ink: PKInk(.pen, color: colour), path: PKStrokePath(controlPoints: path, creationDate: Date()))
+        return PKStroke(ink: PKInk(.pen, color: .blue), path: PKStrokePath(controlPoints: path, creationDate: date))
     }
 
     /// A row of "n" and "u" shapes that bobs up and down, turned by `degrees`.
-    private func writing(degrees: CGFloat, at origin: CGPoint) -> [PKStroke] {
+    /// `places` picks which letters of the row to write.
+    private func writing(degrees: CGFloat, at origin: CGPoint, places: Range<Int> = 0..<9) -> [PKStroke] {
         let bobs: [CGFloat] = [0, 3, -3, 2, -2, 3, 0, -3, 2]
         let turn = CGAffineTransform(translationX: origin.x, y: origin.y).rotated(by: degrees * .pi / 180)
-        return bobs.enumerated().map { place, bob in
+        let start = Date()
+        return places.map { place -> PKStroke in
+            let bob = bobs[place % bobs.count]
             let x = CGFloat(place) * 13 + CGFloat(place / 3) * 14
             let isArch = place % 2 == 0
             let letter = (0...30).map { step -> CGPoint in
                 let share = CGFloat(step) / 30
-                let across = x + 8 * share
                 let rise = 11 * pow(abs(2 * share - 1), 4)
-                return CGPoint(x: across, y: bob + (isArch ? rise - 11 : -rise))
+                return CGPoint(x: x + 8 * share, y: bob + (isArch ? rise - 11 : -rise))
             }
-            return stroke(letter.map { $0.applying(turn) })
+            return stroke(letter.map { $0.applying(turn) }, writtenAt: start.addingTimeInterval(Double(place) * 0.01))
         }
+    }
+
+    private func wait(upTo seconds: TimeInterval = 10, for condition: @escaping () -> Bool) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in condition() }, object: nil)
+        return XCTWaiter().wait(for: [expectation], timeout: seconds) == .completed
+    }
+
+    private func pass(_ seconds: TimeInterval) {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
+    }
+
+    /// Adds strokes one at a time, the way the canvas reports them.
+    private func write(_ strokes: [PKStroke], on page: PDFPage, in session: DocumentSession) {
+        for stroke in strokes {
+            session.autoTidy.penDown()
+            let drawing = PKDrawing(strokes: session.ink.lift(page).strokes + [stroke])
+            session.autoTidy.strokesAdded([stroke], on: page)
+            session.inkDidChange(on: page, drawing: drawing)
+            session.autoTidy.penUp()
+        }
+    }
+
+    private func openWritingSession() throws -> (DocumentSession, PDFPage) {
+        let session = try openSession()
+        session.tool = .pen
+        session.tidiesAsYouWrite = true
+        session.autoTidy.pause = 0.2
+        return (session, try XCTUnwrap(session.engine.document.page(at: 0)))
     }
 
     /// How far the lowest points of the letters are spread, across the writing.
@@ -116,16 +148,14 @@ final class InkTidyTests: XCTestCase {
 
     func testOneUndoBringsBackTheExactInk() throws {
         let session = try openSession()
-        session.undoManager.groupsByEvent = false
         let page = try XCTUnwrap(session.engine.document.page(at: 0))
         let original = PKDrawing(strokes: writing(degrees: 20, at: CGPoint(x: 100, y: 300)))
         session.inkDidChange(on: page, drawing: original)
         session.tool = .lasso
         session.lassoAction = .tidy
 
-        session.undoManager.beginUndoGrouping()
         session.finishLasso(on: page, inside: everything)
-        session.undoManager.endUndoGrouping()
+        XCTAssertTrue(wait { session.undoManager.canUndo }, "Nothing was tidied")
         XCTAssertNotEqual(session.ink.lift(page), original)
         XCTAssertEqual(session.tidyMessage, "Tidied 1 line. Undo brings your original back")
 
@@ -146,11 +176,86 @@ final class InkTidyTests: XCTestCase {
         session.tool = .lasso
         session.lassoAction = .tidy
         session.finishLasso(on: page, inside: everything)
+        XCTAssertTrue(wait { session.tidyMessage?.hasPrefix("Nothing to tidy there") == true })
         XCTAssertEqual(session.ink.lift(page), original)
         XCTAssertFalse(session.undoManager.canUndo)
-        XCTAssertEqual(session.tidyMessage, "Nothing changed. Circle a whole line of writing")
         session.lassoAction = .move
         XCTAssertNil(session.tidyMessage)
+    }
+
+    func testInkThatChangesMeanwhileIsNotOverwritten() throws {
+        let session = try openSession()
+        let page = try XCTUnwrap(session.engine.document.page(at: 0))
+        session.inkDidChange(on: page, drawing: PKDrawing(strokes: writing(degrees: 0, at: CGPoint(x: 100, y: 300))))
+        session.tool = .lasso
+        session.lassoAction = .tidy
+        session.finishLasso(on: page, inside: everything)
+        let newer = PKDrawing(strokes: writing(degrees: 0, at: CGPoint(x: 100, y: 500)))
+        session.inkDidChange(on: page, drawing: newer)
+        XCTAssertTrue(wait { session.tidyMessage?.hasPrefix("The page changed") == true })
+        XCTAssertEqual(session.ink.lift(page), newer)
+    }
+
+    func testTidyAsIWriteIsOffAtFirst() throws {
+        let session = try openSession()
+        let page = try XCTUnwrap(session.engine.document.page(at: 0))
+        XCTAssertFalse(session.tidiesAsYouWrite)
+        session.autoTidy.pause = 0.1
+        session.tool = .pen
+        write(writing(degrees: 0, at: CGPoint(x: 100, y: 300)), on: page, in: session)
+        pass(0.6)
+        XCTAssertFalse(session.undoManager.canUndo)
+    }
+
+    func testWritingIsTidiedOnceAfterAPauseAndUndoSticks() throws {
+        let (session, page) = try openWritingSession()
+        let strokes = writing(degrees: -30, at: CGPoint(x: 100, y: 400))
+        write(strokes, on: page, in: session)
+        let original = session.ink.lift(page)
+        XCTAssertFalse(session.undoManager.canUndo, "It tidied without waiting for a pause")
+        XCTAssertTrue(wait { session.undoManager.canUndo }, "The writing wasn't tidied")
+        let tidied = session.ink.lift(page)
+        XCTAssertLessThan(spread(of: tidied.strokes, degrees: -30), 0.6 * spread(of: strokes, degrees: -30))
+
+        session.autoTidy.penDown()
+        session.autoTidy.penUp()
+        pass(0.8)
+        XCTAssertEqual(session.ink.lift(page), tidied, "The same line was tidied again")
+
+        session.undoManager.undo()
+        XCTAssertEqual(session.ink.lift(page), original)
+        session.autoTidy.strokesAdded(original.strokes, on: page)
+        session.autoTidy.penUp()
+        pass(0.8)
+        XCTAssertEqual(session.ink.lift(page), original, "Undone writing was tidied again")
+    }
+
+    func testNothingMovesWhileThePenIsDown() throws {
+        let (session, page) = try openWritingSession()
+        write(writing(degrees: 0, at: CGPoint(x: 100, y: 300)), on: page, in: session)
+        session.autoTidy.penDown()
+        pass(0.8)
+        XCTAssertFalse(session.undoManager.canUndo)
+        session.autoTidy.penUp()
+        XCTAssertTrue(wait { session.undoManager.canUndo })
+    }
+
+    func testCarryingOnALineLeavesTheTidiedPartAlone() throws {
+        let (session, page) = try openWritingSession()
+        let origin = CGPoint(x: 100, y: 400)
+        write(writing(degrees: 10, at: origin), on: page, in: session)
+        XCTAssertTrue(wait { session.undoManager.canUndo })
+        let first = session.ink.lift(page)
+        let more = writing(degrees: 10, at: origin, places: 9..<15)
+        write(more, on: page, in: session)
+        XCTAssertTrue(wait { self.differs(session.ink.lift(page).strokes.suffix(more.count), more) }, "The rest of the line wasn't tidied")
+        for (before, after) in zip(first.strokes, session.ink.lift(page).strokes) {
+            assertRect(after.renderBounds, before.renderBounds, tolerance: 0.01)
+        }
+    }
+
+    private func differs(_ strokes: ArraySlice<PKStroke>, _ others: [PKStroke]) -> Bool {
+        zip(strokes, others).contains { abs($0.renderBounds.minY - $1.renderBounds.minY) > 0.3 }
     }
 
     func testTidiedInkIsSavedIntoThePDF() throws {
