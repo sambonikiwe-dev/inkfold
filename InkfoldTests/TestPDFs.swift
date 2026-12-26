@@ -39,6 +39,35 @@ enum TestPDFs {
     }
 }
 
+/// The colour of one point of an image, each part from 0 to 1.
+struct PixelColour {
+    let red: CGFloat
+    let green: CGFloat
+    let blue: CGFloat
+
+    var brightness: CGFloat { (red + green + blue) / 3 }
+
+    init?(at point: CGPoint, in image: UIImage) {
+        guard let source = image.cgImage else { return nil }
+        var bytes: [UInt8] = [0, 0, 0, 0]
+        let x = (point.x * image.scale).rounded(.down)
+        let y = (point.y * image.scale).rounded(.down)
+        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            context.interpolationQuality = .none
+            context.draw(source, in: CGRect(x: -x, y: y + 1 - CGFloat(source.height), width: CGFloat(source.width), height: CGFloat(source.height)))
+            return true
+        }
+        guard drawn else { return nil }
+        red = CGFloat(bytes[0]) / 255
+        green = CGFloat(bytes[1]) / 255
+        blue = CGFloat(bytes[2]) / 255
+    }
+}
+
 /// Asserts two rectangles match within `tolerance` points on every edge.
 func assertRect(_ actual: CGRect, _ expected: CGRect, tolerance: CGFloat, file: StaticString = #filePath, line: UInt = #line) {
     for (a, e, edge) in [(actual.minX, expected.minX, "minX"), (actual.minY, expected.minY, "minY"), (actual.maxX, expected.maxX, "maxX"), (actual.maxY, expected.maxY, "maxY")] {

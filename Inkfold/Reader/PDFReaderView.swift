@@ -2,33 +2,20 @@ import PDFKit
 import SwiftUI
 import UIKit
 
-/// Hosts the PDF view and its thumbnails rail, and owns the undo manager that the
-/// page canvases find through the responder chain.
+/// Hosts the PDF view, and owns the undo manager that the page canvases find
+/// through the responder chain.
 final class ReaderContainerView: UIView {
     let pdfView = PDFView()
-    let thumbnails = PDFThumbnailView()
     private let sessionUndoManager: UndoManager
-    private var thumbnailWidth: NSLayoutConstraint?
 
     init(undoManager: UndoManager) {
         sessionUndoManager = undoManager
         super.init(frame: .zero)
         backgroundColor = .secondarySystemBackground
-        thumbnails.layoutMode = .vertical
-        thumbnails.thumbnailSize = CGSize(width: 60, height: 80)
-        thumbnails.backgroundColor = .systemGroupedBackground
-        thumbnails.translatesAutoresizingMaskIntoConstraints = false
         pdfView.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(thumbnails)
         addSubview(pdfView)
-        let width = thumbnails.widthAnchor.constraint(equalToConstant: 92)
-        thumbnailWidth = width
         NSLayoutConstraint.activate([
-            thumbnails.leadingAnchor.constraint(equalTo: leadingAnchor),
-            thumbnails.topAnchor.constraint(equalTo: topAnchor),
-            thumbnails.bottomAnchor.constraint(equalTo: bottomAnchor),
-            width,
-            pdfView.leadingAnchor.constraint(equalTo: thumbnails.trailingAnchor),
+            pdfView.leadingAnchor.constraint(equalTo: leadingAnchor),
             pdfView.trailingAnchor.constraint(equalTo: trailingAnchor),
             pdfView.topAnchor.constraint(equalTo: topAnchor),
             pdfView.bottomAnchor.constraint(equalTo: bottomAnchor)
@@ -41,18 +28,10 @@ final class ReaderContainerView: UIView {
     }
 
     override var undoManager: UndoManager? { sessionUndoManager }
-
-    func setThumbnailsVisible(_ visible: Bool) {
-        let target: CGFloat = visible ? 92 : 0
-        guard thumbnailWidth?.constant != target else { return }
-        thumbnailWidth?.constant = target
-        thumbnails.isHidden = !visible
-    }
 }
 
 struct PDFReaderView: UIViewRepresentable {
     @ObservedObject var session: DocumentSession
-    var showsThumbnails: Bool
 
     func makeCoordinator() -> Coordinator {
         Coordinator(session: session)
@@ -68,7 +47,6 @@ struct PDFReaderView: UIViewRepresentable {
         pdfView.autoScales = true
         pdfView.backgroundColor = .secondarySystemBackground
         pdfView.document = session.engine.document
-        container.thumbnails.pdfView = pdfView
         session.pdfView = pdfView
 
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
@@ -104,7 +82,6 @@ struct PDFReaderView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: ReaderContainerView, context: Context) {
-        view.setThumbnailsVisible(showsThumbnails)
         context.coordinator.tapGesture?.isEnabled = session.tool == .note
         context.coordinator.placeGesture?.isEnabled = session.spacePlacement == .choosing
     }

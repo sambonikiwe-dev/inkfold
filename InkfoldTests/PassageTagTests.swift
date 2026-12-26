@@ -103,6 +103,49 @@ final class PassageTagTests: XCTestCase {
         XCTAssertFalse(text.contains("Right column"), text)
     }
 
+    func testUndoingTheLastHighlightStopsItBeingTagged() throws {
+        let session = try openSession()
+        let page = try XCTUnwrap(session.engine.document.page(at: 0))
+        session.tool = .highlighter
+        try XCTUnwrap(session.textSnap(for: TestPDFs.stroke(from: CGPoint(x: 50, y: 98), to: CGPoint(x: 52, y: 182)), on: page))()
+        XCTAssertNotNil(session.lastHighlight)
+
+        session.undoManager.undo()
+        XCTAssertEqual(highlights(on: page).count, 0)
+        XCTAssertNil(session.lastHighlight)
+        session.tagLastHighlight()
+        XCTAssertNil(session.excerptDraft)
+
+        session.undoManager.redo()
+        XCTAssertEqual(highlights(on: page).count, 3)
+    }
+
+    func testUndoingSomethingElseKeepsTheLastHighlight() throws {
+        let session = try openSession()
+        let page = try XCTUnwrap(session.engine.document.page(at: 0))
+        session.tool = .highlighter
+        session.undoManager.groupsByEvent = false
+        session.undoManager.beginUndoGrouping()
+        try XCTUnwrap(session.textSnap(for: TestPDFs.stroke(from: CGPoint(x: 50, y: 98), to: CGPoint(x: 52, y: 182)), on: page))()
+        session.undoManager.endUndoGrouping()
+        session.undoManager.beginUndoGrouping()
+        session.saveNote(NoteDraft(page: page, point: CGPoint(x: 300, y: 300), existing: nil, text: ""), text: "Check this")
+        session.undoManager.endUndoGrouping()
+
+        session.undoManager.undo()
+        XCTAssertEqual(highlights(on: page).count, 3)
+        XCTAssertNotNil(session.lastHighlight)
+    }
+
+    func testChangingThePagesForgetsTheLastHighlight() throws {
+        let session = try openSession()
+        let page = try XCTUnwrap(session.engine.document.page(at: 0))
+        session.tool = .highlighter
+        try XCTUnwrap(session.textSnap(for: TestPDFs.stroke(from: CGPoint(x: 50, y: 98), to: CGPoint(x: 52, y: 182)), on: page))()
+        session.insertPage(style: .lined, at: 0, sizedLike: 0)
+        XCTAssertNil(session.lastHighlight, "The highlight is now on page 2, so its saved page number is wrong")
+    }
+
     func testChangingToolForgetsTheLastHighlight() throws {
         let session = try openSession()
         let page = try XCTUnwrap(session.engine.document.page(at: 0))

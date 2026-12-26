@@ -88,11 +88,7 @@ struct PagesSheet: View {
     private func row(_ index: Int) -> some View {
         HStack(spacing: 14) {
             HStack(spacing: 14) {
-                Image(uiImage: session.engine.thumbnail(ofPageAt: index, size: CGSize(width: 120, height: 160)))
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 60, height: 80)
-                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.secondary.opacity(0.3)))
+                PageThumbnailView(session: session, index: index)
                 Text("Page \(index + 1)")
                     .foregroundStyle(.primary)
                 if index == session.currentPageIndex {

@@ -50,10 +50,6 @@ final class PDFKitEngine: PDFEngine {
 
     var pageCount: Int { document.pageCount }
 
-    func thumbnail(ofPageAt index: Int, size: CGSize) -> UIImage {
-        document.page(at: index)?.thumbnail(of: size, for: .cropBox) ?? UIImage()
-    }
-
     @discardableResult
     func insertBlankPage(style: PaperStyle, at index: Int, sizedLike referenceIndex: Int?) -> Bool {
         let reference = referenceIndex.flatMap { document.page(at: $0) }
