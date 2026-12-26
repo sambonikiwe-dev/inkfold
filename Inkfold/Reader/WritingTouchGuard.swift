@@ -4,18 +4,18 @@ import UIKit
 import UIKit.UIGestureRecognizerSubclass
 
 /// Watches touches on the reader without taking them from anyone. While a tool
-/// that writes is on and the Pencil or a resting palm touches the screen, the
-/// page can't scroll or zoom, so it doesn't slide away under the writing hand.
+/// that writes is on and the Pencil or a resting hand touches the screen, the
+/// page can't slide away under the writing hand. Two fingers can always zoom.
 final class WritingTouchGuard: UIGestureRecognizer, UIGestureRecognizerDelegate {
     static let releaseDelay: TimeInterval = 0.35
 
     var isWriting: () -> Bool = { false }
+    var scrollingFingers: () -> Int = { 1 }
     private weak var scrollView: UIScrollView?
 
-    private var lock = ScrollLock()
     private var pencils: Set<UITouch> = []
-    private var palms: Set<UITouch> = []
-    private var active: Set<UITouch> = []
+    private var radii: [UITouch: Double] = [:]
+    private var hold: ScrollLock.Hold = .nothing
     private var release: DispatchWorkItem?
 
     init() {
@@ -31,30 +31,22 @@ final class WritingTouchGuard: UIGestureRecognizer, UIGestureRecognizerDelegate 
             scrollView = (view as? PDFView)?.inkfoldScrollView
         }
         for touch in touches {
-            active.insert(touch)
             if touch.type == .pencil {
                 pencils.insert(touch)
-                lock.pencilDown()
-            } else if ScrollLock.isPalm(majorRadius: Double(touch.majorRadius)) {
-                palms.insert(touch)
-                lock.palmDown()
+            } else {
+                radii[touch] = Double(touch.majorRadius)
             }
         }
-        apply()
+        update()
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
-        var changed = false
-        for touch in touches where touch.type != .pencil && !palms.contains(touch) {
-            if ScrollLock.isPalm(majorRadius: Double(touch.majorRadius)) {
-                palms.insert(touch)
-                lock.palmDown()
-                changed = true
+        for touch in touches {
+            if let widest = radii[touch] {
+                radii[touch] = max(widest, Double(touch.majorRadius))
             }
         }
-        if changed {
-            apply()
-        }
+        update()
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -68,47 +60,59 @@ final class WritingTouchGuard: UIGestureRecognizer, UIGestureRecognizerDelegate 
     override func reset() {
         super.reset()
         pencils.removeAll()
-        palms.removeAll()
-        active.removeAll()
-        lock.reset()
-        apply()
+        radii.removeAll()
+        update()
     }
 
     private func finish(_ touches: Set<UITouch>) {
         for touch in touches {
-            active.remove(touch)
-            if pencils.remove(touch) != nil {
-                lock.pencilUp()
-            }
-            if palms.remove(touch) != nil {
-                lock.palmUp()
-            }
+            pencils.remove(touch)
+            radii[touch] = nil
         }
-        apply()
-        if active.isEmpty {
+        update()
+        if pencils.isEmpty && radii.isEmpty {
             state = .failed
         }
     }
 
-    private func apply() {
-        if lock.isLocked && isWriting() {
-            release?.cancel()
-            release = nil
-            setScrolling(enabled: false)
-        } else if release == nil, scrollView?.panGestureRecognizer.isEnabled == false {
-            let work = DispatchWorkItem { [weak self] in
-                self?.release = nil
-                self?.setScrolling(enabled: true)
-            }
+    private var isZooming: Bool {
+        guard let pinch = scrollView?.pinchGestureRecognizer else { return false }
+        return pinch.state == .began || pinch.state == .changed
+    }
+
+    private func update() {
+        let wanted = isWriting()
+            ? ScrollLock.hold(pencilTouches: pencils.count, touchRadii: Array(radii.values), isZooming: isZooming)
+            : .nothing
+        guard wanted != hold else { return }
+        hold = wanted
+        release?.cancel()
+        release = nil
+        if wanted == .nothing {
+            let work = DispatchWorkItem { [weak self] in self?.apply(.nothing) }
             release = work
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.releaseDelay, execute: work)
+        } else {
+            apply(wanted)
         }
     }
 
-    private func setScrolling(enabled: Bool) {
-        guard let scrollView, scrollView.panGestureRecognizer.isEnabled != enabled else { return }
-        scrollView.panGestureRecognizer.isEnabled = enabled
-        scrollView.pinchGestureRecognizer?.isEnabled = enabled
+    /// Asking for two fingers, rather than turning scrolling off, keeps a wide
+    /// first finger counted, so a pinch it starts still works.
+    private func apply(_ hold: ScrollLock.Hold) {
+        guard let scrollView else { return }
+        let pan = scrollView.panGestureRecognizer
+        let fingers = hold == .oneFingerScrolling ? 2 : scrollingFingers()
+        if pan.minimumNumberOfTouches != fingers {
+            pan.minimumNumberOfTouches = fingers
+        }
+        let isFree = hold != .everything
+        if pan.isEnabled != isFree {
+            pan.isEnabled = isFree
+        }
+        if let pinch = scrollView.pinchGestureRecognizer, pinch.isEnabled != isFree {
+            pinch.isEnabled = isFree
+        }
     }
 
     func gestureRecognizer(

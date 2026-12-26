@@ -71,6 +71,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     let undoManager = UndoManager()
     let overlayProvider = InkOverlayProvider()
     let thumbnailChanges = ThumbnailChanges()
+    let zoom = ReaderZoom()
     weak var pdfView: PDFView?
 
     @Published private(set) var saveState: SaveState = .saved
@@ -202,11 +203,14 @@ final class DocumentSession: ObservableObject, Identifiable {
     func applyToolToOverlays() {
         overlayProvider.visibleOverlays.forEach(configure)
         pdfView?.isInMarkupMode = tool.drawsInk
-        pdfView?.inkfoldScrollView?.panGestureRecognizer.minimumNumberOfTouches = tool.drawsInk && allowsFingerDrawing ? 2 : 1
+        pdfView?.inkfoldScrollView?.panGestureRecognizer.minimumNumberOfTouches = scrollingFingers
         if tool != .textMarkup {
             pdfView?.clearSelection()
         }
     }
+
+    /// How many fingers it takes to scroll. One finger draws when that is on.
+    var scrollingFingers: Int { tool.drawsInk && allowsFingerDrawing ? 2 : 1 }
 
     func handlePencilGesture(isSqueeze: Bool) {
         let chosen = isSqueeze ? squeezeAction : doubleTapAction
@@ -704,6 +708,7 @@ final class DocumentSession: ObservableObject, Identifiable {
         pageCount = engine.pageCount
         currentPageIndex = min(anchor?.page ?? currentPageIndex, max(pageCount - 1, 0))
         structureVersion += 1
+        overlayProvider.reset()
         reloadPDFView(keepingViewAt: anchor ?? shown)
         if changed {
             markEdited()
@@ -720,10 +725,12 @@ final class DocumentSession: ObservableObject, Identifiable {
     }
 
     private func reloadPDFView(keepingViewAt anchor: (page: Int, displayY: CGFloat)? = nil) {
-        overlayProvider.reset()
         guard let pdfView else { return }
-        pdfView.document = nil
-        pdfView.document = engine.document
+        let sideways = pdfView.inkfoldScrollView?.contentOffset.x ?? 0
+        zoom.keepZoom {
+            pdfView.document = nil
+            pdfView.document = engine.document
+        }
         if let anchor, let page = engine.document.page(at: anchor.page) {
             pdfView.layoutDocumentView()
             let mapper = page.inkfoldMapper
@@ -731,6 +738,9 @@ final class DocumentSession: ObservableObject, Identifiable {
             pdfView.go(to: PDFDestination(page: page, at: mapper.toPDF(CGPoint(x: 0, y: top))))
         } else if let page = engine.document.page(at: currentPageIndex) {
             pdfView.go(to: page)
+        }
+        if !zoom.isFitting, let scrollView = pdfView.inkfoldScrollView {
+            scrollView.scroll(by: CGPoint(x: sideways - scrollView.contentOffset.x, y: 0))
         }
         applyToolToOverlays()
     }

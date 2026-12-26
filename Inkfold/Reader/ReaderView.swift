@@ -164,6 +164,7 @@ struct ReaderView: View {
             }
             .accessibilityLabel("Search")
             if isRegular {
+                ZoomMenu(zoom: session.zoom)
                 Button {
                     showsJump = true
                 } label: {
@@ -180,6 +181,7 @@ struct ReaderView: View {
             }
             Menu {
                 if !isRegular {
+                    ZoomButtons(zoom: session.zoom)
                     Button {
                         showsJump = true
                     } label: {
