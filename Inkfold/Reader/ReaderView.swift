@@ -192,9 +192,6 @@ struct ReaderView: View {
             }
             Menu {
                 if !isRegular {
-                    Button(action: openThemes) {
-                        Label("Themes", systemImage: "books.vertical")
-                    }
                     Button {
                         showsJump = true
                     } label: {
@@ -204,6 +201,9 @@ struct ReaderView: View {
                         showsPages = true
                     } label: {
                         Label("Pages", systemImage: "square.grid.2x2")
+                    }
+                    Button(action: openThemes) {
+                        Label("Themes", systemImage: "books.vertical")
                     }
                 }
                 Button {
