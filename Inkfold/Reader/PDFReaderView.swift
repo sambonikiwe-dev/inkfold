@@ -73,7 +73,7 @@ struct PDFReaderView: UIViewRepresentable {
         let guardGesture = WritingTouchGuard()
         guardGesture.isWriting = { [weak session] in session?.tool.drawsInk ?? false }
         guardGesture.scrollingFingers = { [weak session] in session?.scrollingFingers ?? 1 }
-        pdfView.addGestureRecognizer(guardGesture)
+        if !Probe.has("NoGuard") { pdfView.addGestureRecognizer(guardGesture) }
 
         let pencil = UIPencilInteraction()
         pencil.delegate = context.coordinator

@@ -3,6 +3,15 @@ import PDFKit
 import SwiftUI
 import UIKit
 
+final class Probe {
+    static let shared = Probe()
+    var log: [String] = []
+    static func has(_ name: String) -> Bool { ProcessInfo.processInfo.arguments.contains("-probe" + name) }
+    func add(_ text: String) { if log.last != text { log.append(text) } }
+    @objc func pinched(_ g: UIPinchGestureRecognizer) { add("p\(g.state.rawValue):\(String(format: "%.2f", g.scale))") }
+    @objc func panned(_ g: UIPanGestureRecognizer) { add("pan\(g.state.rawValue)/\(g.numberOfTouches)") }
+}
+
 /// Keeps the reader's zoom: the limits, whether the page fills the width, and
 /// the level shown in the bar. It replaces PDFKit's automatic scaling, which
 /// sets its own limits and fits the page again on its own.
@@ -27,7 +36,7 @@ final class ReaderZoom: ObservableObject {
     func attach(to view: PDFView) {
         observer.map(NotificationCenter.default.removeObserver)
         pdfView = view
-        view.autoScales = false
+        view.autoScales = Probe.has("AutoScales")
         observer = NotificationCenter.default.addObserver(forName: .PDFViewScaleChanged, object: view, queue: .main) { [weak self] _ in
             self?.scaleChanged()
         }
@@ -36,6 +45,17 @@ final class ReaderZoom: ObservableObject {
     /// Works out the limits again after the reader changes size or shows other
     /// pages. A page that filled the width still does; any other zoom is kept.
     func refresh() {
+        if let s = pdfView?.inkfoldScrollView {
+            s.pinchGestureRecognizer?.removeTarget(Probe.shared, action: nil)
+            s.pinchGestureRecognizer?.addTarget(Probe.shared, action: #selector(Probe.pinched(_:)))
+            s.panGestureRecognizer.removeTarget(Probe.shared, action: nil)
+            s.panGestureRecognizer.addTarget(Probe.shared, action: #selector(Probe.panned(_:)))
+            Probe.shared.add("z\(s.minimumZoomScale)..\(s.maximumZoomScale)@\(s.zoomScale) pinch=\(String(describing: s.pinchGestureRecognizer?.isEnabled)) \(type(of: s)) sf=\(pdfView!.minScaleFactor)..\(pdfView!.maxScaleFactor)@\(pdfView!.scaleFactor)")
+        }
+        if Probe.has("AutoScales") {
+            fit = Double(pdfView?.scaleFactorForSizeToFit ?? 1)
+            return
+        }
         guard let pdfView, pdfView.document != nil, pdfView.bounds.width > 0 else { return }
         let newFit = Double(pdfView.scaleFactorForSizeToFit)
         guard newFit > 0 else { return }
@@ -167,6 +187,6 @@ struct ZoomMenu: View {
                 .monospacedDigit()
         }
         .accessibilityLabel("Zoom")
-        .accessibilityValue("\(zoom.percent)%")
+        .accessibilityValue("\(zoom.percent)% ||\(Probe.shared.log.suffix(40).joined(separator: " "))")
     }
 }

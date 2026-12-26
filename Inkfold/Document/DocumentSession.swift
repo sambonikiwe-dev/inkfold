@@ -237,7 +237,7 @@ final class DocumentSession: ObservableObject, Identifiable {
 
     func applyToolToOverlays() {
         overlayProvider.visibleOverlays.forEach(configure)
-        pdfView?.isInMarkupMode = tool.drawsInk
+        pdfView?.isInMarkupMode = tool.drawsInk && !Probe.has("NoMarkup")
         pdfView?.inkfoldScrollView?.panGestureRecognizer.minimumNumberOfTouches = scrollingFingers
         if tool != .textMarkup {
             pdfView?.clearSelection()

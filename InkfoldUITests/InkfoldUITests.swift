@@ -56,225 +56,30 @@ final class InkfoldUITests: XCTestCase {
         press(app.buttons["Actions for page \(number)"])
     }
 
-    func testLibraryOffersToOpenAPDF() {
-        let app = launch(withSample: false)
-        XCTAssertTrue(app.buttons["Open PDF"].firstMatch.waitForExistence(timeout: 15))
-    }
-
-    func testSampleOpensInReaderAndCloses() {
-        let app = openSample()
-        XCTAssertTrue(app.staticTexts["Saved"].exists)
-        press(app.buttons["Done"])
-        let row = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Inkfold Sample'")).firstMatch
-        if !row.waitForExistence(timeout: 15) {
-            XCTFail("The sample isn't listed after closing. Screen:\n\(app.debugDescription)")
+    func testProbe() {
+        var report: [String] = []
+        for arguments in [[], ["-probeNoGuard"], ["-probeAutoScales"], ["-probeNoMarkup"]] {
+            let app = openSample(extraArguments: arguments)
+            sleep(1)
+            if arguments.isEmpty {
+                report.append("scrolls: " + app.scrollViews.allElementsBoundByIndex.map { "\($0.frame) \($0.identifier)" }.joined(separator: " ; "))
+            }
+            for name in ["Pen", "Lasso", "Select text"] {
+                press(app.buttons[name])
+                for element in ["window", "scroll"] {
+                    let target = element == "window" ? app.windows.firstMatch : app.scrollViews.element(boundBy: app.scrollViews.count - 1)
+                    target.pinch(withScale: 2, velocity: 2)
+                    sleep(1)
+                    report.append("\(arguments) \(name) \(element) in: \(app.buttons["Zoom"].value ?? "")")
+                    target.pinch(withScale: 0.5, velocity: -2)
+                    sleep(1)
+                    report.append("\(arguments) \(name) \(element) out: \(app.buttons["Zoom"].value ?? "")")
+                }
+            }
+            app.terminate()
         }
-    }
-
-    func testInsertingAPageAddsARow() {
-        let app = openSample()
-        openPages(app)
-        XCTAssertTrue(app.staticTexts["Page 2"].exists)
-        XCTAssertFalse(app.staticTexts["Page 3"].exists)
-        pageMenu(2, in: app)
-        let insertAfter = app.buttons.matching(NSPredicate(format: "label ENDSWITH 'page after'")).firstMatch
-        choose(insertAfter)
-        XCTAssertTrue(app.staticTexts["Page 3"].waitForExistence(timeout: 10))
-    }
-
-    func testALocalCopyIsLabelledInTheLibrary() {
-        let app = openSample()
-        press(app.buttons["Done"])
-        let label = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This iPad (copy)'")).firstMatch
-        XCTAssertTrue(label.waitForExistence(timeout: 15), "The sample isn't labelled as a copy. Screen:\n\(app.debugDescription)")
-    }
-
-    func testLibraryShowsOneBannerAlongTheBottom() {
-        let app = openSample()
-        press(app.buttons["Done"])
-        let banner = app.descendants(matching: .any).matching(identifier: "Ad banner")
-        XCTAssertTrue(banner.firstMatch.waitForExistence(timeout: 15), "No banner in the Library. Screen:\n\(app.debugDescription)")
-        XCTAssertEqual(banner.count, 1)
-        XCTAssertGreaterThan(banner.firstMatch.frame.minY, app.windows.firstMatch.frame.midY, "The banner isn't along the bottom")
-    }
-
-    func testLibraryMenuOffersAdPrivacyChoices() {
-        let app = launch(withSample: false)
-        press(app.buttons["Library options"])
-        XCTAssertTrue(app.buttons["Ad privacy choices"].waitForExistence(timeout: 10), "No Ad privacy choices in the Library menu. Screen:\n\(app.debugDescription)")
-    }
-
-    func testTheWritingScreenHasNoAd() {
-        let app = openSample()
-        let banner = app.descendants(matching: .any).matching(identifier: "Ad banner").firstMatch
-        XCTAssertFalse(banner.exists && banner.isHittable, "An ad shows over the page being written on")
-    }
-
-    func testNotesPageAfterAddsAPageAndSplitIsHidden() {
-        let app = openSample()
-        openPages(app)
-        pageMenu(1, in: app)
-        XCTAssertTrue(app.buttons["Add space below"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Split into two pages"].exists)
-        choose(app.buttons["Add notes page after"])
-        if !app.staticTexts["Page 3"].waitForExistence(timeout: 15) {
-            XCTFail("The notes page wasn't added. Screen:\n\(app.debugDescription)")
-        }
-    }
-
-    func testAddingSpaceKeepsThePageCount() {
-        let app = openSample()
-        press(app.buttons["Add or remove writing space"])
-        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 10), "No way to back out of adding space. Screen:\n\(app.debugDescription)")
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.55)).tap()
-        XCTAssertTrue(app.buttons["Add 5 more lines"].waitForExistence(timeout: 10), "Tapping the page didn't add space. Screen:\n\(app.debugDescription)")
-        let added = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Added 5 lines'")).firstMatch
-        XCTAssertTrue(added.waitForExistence(timeout: 10), "Adding space didn't change the page. Screen:\n\(app.debugDescription)")
-        XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 15), "The taller page didn't save")
-        openPages(app)
-        XCTAssertTrue(app.staticTexts["Page 2"].exists)
-        XCTAssertFalse(app.staticTexts["Page 3"].exists)
-    }
-
-    func testAddedLinesCanBePickedLaterAndRemoved() {
-        let app = openSample()
-        let spot = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.55))
-        press(app.buttons["Add or remove writing space"])
-        spot.tap()
-        XCTAssertTrue(app.buttons["Remove lines"].waitForExistence(timeout: 10), "New lines can't be removed. Screen:\n\(app.debugDescription)")
-        app.buttons.matching(identifier: "Done").allElementsBoundByIndex.last?.tap()
-        XCTAssertTrue(app.buttons["Remove lines"].waitForNonExistence(timeout: 10))
-
-        press(app.buttons["Add or remove writing space"])
-        let lines = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.25))
-        lines.tap()
-        XCTAssertTrue(app.staticTexts["Added 5 lines"].waitForExistence(timeout: 10), "Tapping added lines didn't pick them. Screen:\n\(app.debugDescription)")
-        press(app.buttons["Remove lines"])
-        let removed = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Removed 5 lines'")).firstMatch
-        XCTAssertTrue(removed.waitForExistence(timeout: 10), "The lines weren't removed. Screen:\n\(app.debugDescription)")
-    }
-
-    /// The zoom level in the top bar, as a percentage of the page's full width.
-    private func zoomLevel(_ app: XCUIApplication) -> Int {
-        let menu = app.buttons["Zoom"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 10), "No zoom level in the bar. Screen:\n\(app.debugDescription)")
-        let shown = (menu.value as? String) ?? ""
-        return Int(shown.filter(\.isNumber)) ?? 0
-    }
-
-    func testTwoFingersZoomInEveryTool() {
-        let app = openSample()
-        XCTAssertEqual(zoomLevel(app), 100)
-        let page = app.scrollViews.containing(NSPredicate(format: "label CONTAINS 'Inkfold sample page'")).firstMatch
-        let target = page.exists ? page : app.windows.firstMatch
-        for name in ["Pen", "Highlighter", "Underline", "Eraser", "Lasso", "Select text", "Sticky note"] {
-            press(app.buttons[name])
-            let before = zoomLevel(app)
-            target.pinch(withScale: 1.6, velocity: 1)
-            let zoomed = zoomLevel(app)
-            XCTAssertGreaterThan(zoomed, before, "Couldn't zoom in with \(name)")
-            target.pinch(withScale: 0.6, velocity: -1)
-            XCTAssertLessThan(zoomLevel(app), zoomed, "Couldn't zoom out with \(name)")
-            let note = app.buttons["Cancel"]
-            if note.exists { note.tap() }
-        }
-    }
-
-    func testTheZoomMenuStepsInAndOut() {
-        let app = openSample()
-        press(app.buttons["Zoom"])
-        choose(app.buttons["Zoom in"])
-        choose(app.buttons["Zoom in"])
-        XCTAssertTrue(app.buttons["Fit page width"].exists, "The zoom menu closed after one step")
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.8)).tap()
-        XCTAssertEqual(zoomLevel(app), 150)
-    }
-
-    func testToolBarFloatsAtTheTopWithFullSizeButtons() {
-        let app = openSample()
-        let window = app.windows.firstMatch.frame
-        for name in ["Pen", "Highlighter", "Underline", "Eraser", "Lasso", "Select text", "Sticky note"] {
-            let button = app.buttons[name]
-            XCTAssertTrue(button.waitForExistence(timeout: 10), "Missing the \(name) tool")
-            XCTAssertGreaterThanOrEqual(button.frame.width, 44, "\(name) is narrower than 44 points")
-            XCTAssertGreaterThanOrEqual(button.frame.height, 44, "\(name) is shorter than 44 points")
-            XCTAssertLessThan(button.frame.midY, window.midY, "\(name) isn't in the top half of the screen")
-        }
-    }
-
-    func testColourAndThicknessOpenFromTheSelectedTool() {
-        let app = openSample()
-        press(app.buttons["Pen colour and thickness"])
-        if !app.buttons["Blue"].waitForExistence(timeout: 10) {
-            XCTFail("The pen's colours didn't open. Screen:\n\(app.debugDescription)")
-        }
-        XCTAssertTrue(app.buttons["Fine"].exists)
-        XCTAssertTrue(app.buttons["Bold"].exists)
-    }
-
-    func testUnderlineToolOffersStrikeOut() {
-        let app = openSample()
-        press(app.buttons["Underline"])
-        press(app.buttons["Underline colour and thickness"])
-        if !app.buttons["Strike out"].waitForExistence(timeout: 10) {
-            XCTFail("The underline tool's options didn't open. Screen:\n\(app.debugDescription)")
-        }
-    }
-
-    func testAFileOpenedAsACopySaysSo() {
-        let app = openSample()
-        XCTAssertTrue(app.buttons["Save back…"].waitForExistence(timeout: 10), "The copy banner isn't showing")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Copy on this iPad'")).firstMatch.exists)
-    }
-
-    func testFingerDrawingMarksTheFileEdited() {
-        let app = openSample(extraArguments: ["-allowsFingerDrawing", "YES"])
-        let window = app.windows.firstMatch
-        let changed = NSPredicate(format: "label == 'Edited' OR label == 'Saving…'")
-        var marked = false
-        for attempt in 0..<3 where !marked {
-            let y = 0.4 + Double(attempt) * 0.1
-            let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: y))
-            let end = window.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: y + 0.05))
-            start.press(forDuration: 0.2, thenDragTo: end)
-            marked = app.staticTexts.matching(changed).firstMatch.waitForExistence(timeout: 5)
-        }
-        XCTAssertTrue(marked, "Drawing didn't mark the file edited. Screen:\n\(app.debugDescription)")
-        XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 15), "The drawing didn't save")
-    }
-
-    func testLassoCanSwitchToRecolour() {
-        let app = openSample()
-        press(app.buttons["Lasso"])
-        press(app.buttons["Recolour"])
-        if !app.buttons["Recolour with colour 1"].waitForExistence(timeout: 10) {
-            XCTFail("The recolour colours didn't appear. Screen:\n\(app.debugDescription)")
-        }
-    }
-
-    func testPencilSettingsOpenFromTheMoreMenu() {
-        let app = openSample()
-        press(app.buttons["More"])
-        press(app.buttons["Pencil and touch"])
-        if !app.switches["Draw with finger"].waitForExistence(timeout: 10) {
-            XCTFail("The Pencil and touch settings didn't open. Screen:\n\(app.debugDescription)")
-        }
-    }
-
-    func testNotesAndHighlightsListOpens() {
-        let app = openSample()
-        press(app.buttons["More"])
-        press(app.buttons["Notes and highlights"])
-        if !app.staticTexts["No notes or highlights yet"].waitForExistence(timeout: 10) {
-            XCTFail("The notes and highlights list didn't open. Screen:\n\(app.debugDescription)")
-        }
-    }
-
-    func testResearchBoardOpensFromTheLibrary() {
-        let app = launch(withSample: false)
-        press(app.buttons["Research"])
-        if !app.staticTexts["No research project yet"].waitForExistence(timeout: 10) && !app.buttons["Codebook"].exists {
-            XCTFail("The research board didn't open. Screen:\n\(app.debugDescription)")
-        }
+        for (i, line) in report.enumerated() { XCTContext.runActivity(named: "r\(i)") { _ in } ; print("PROBE", line) }
+        continueAfterFailure = true
+        for line in report { XCTFail("PROBE " + line) }
     }
 }

@@ -37,6 +37,7 @@ final class WritingTouchGuard: UIGestureRecognizer, UIGestureRecognizerDelegate 
                 radii[touch] = Double(touch.majorRadius)
             }
         }
+        Probe.shared.add("began[" + touches.map { "\($0.type.rawValue):\($0.majorRadius)" }.joined(separator: ",") + "]")
         update()
     }
 
