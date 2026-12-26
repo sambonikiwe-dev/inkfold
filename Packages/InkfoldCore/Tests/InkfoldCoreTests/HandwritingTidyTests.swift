@@ -160,6 +160,45 @@ final class HandwritingTidyTests: XCTestCase {
         XCTAssertTrue(result.lineAngles.allSatisfy { turn($0, from: 20) < 2 }, "\(result.lineAngles)")
     }
 
+    func testOnlyMovingStrokesChangeWhenALineIsCarriedOn() {
+        for degrees in [0.0, -30, 80] {
+            let strokes = MadeUpWriting(seed: 2).strokes(sentence, at: CGPoint(x: 300, y: 300), degrees: degrees)
+            let half = strokes.count / 2
+            let start = Array(strokes[..<half])
+            let tidied = applied(HandwritingTidy.tidy(start, moving: Set(0..<half)), to: start)
+            let rest = Set(half..<strokes.count)
+            let result = HandwritingTidy.tidy(tidied + strokes[half...], moving: rest)
+            XCTAssertTrue(Set(result.strokes.keys).isSubset(of: rest), "at \(degrees) degrees")
+            XCTAssertGreaterThan(result.strokes.count, rest.count - 4, "at \(degrees) degrees")
+            let whole = applied(result, to: tidied + strokes[half...])
+            XCTAssertLessThan(unevenness(of: whole, degrees: degrees), 0.7 * unevenness(of: strokes, degrees: degrees), "at \(degrees) degrees")
+        }
+    }
+
+    func testNothingChangesWhenNoStrokeMayMove() {
+        let strokes = MadeUpWriting().strokes(sentence, at: CGPoint(x: 100, y: 100))
+        let result = HandwritingTidy.tidy(strokes, moving: [])
+        XCTAssertTrue(result.strokes.isEmpty)
+        XCTAssertTrue(result.lineAngles.isEmpty)
+    }
+
+    /// Unoptimised test builds are many times slower than the released app, so
+    /// this only guards against the work growing out of hand.
+    func testAFullPageOfWritingIsTidiedInGoodTime() {
+        var page: [[CGPoint]] = []
+        for line in 0..<20 {
+            let start = CGPoint(x: 40, y: 40 + Double(line) * 36)
+            page += MadeUpWriting(seed: UInt64(line + 1)).strokes("the lion is on a tall hill in the hot sun", at: start)
+        }
+        let started = Date()
+        let result = HandwritingTidy.tidy(page)
+        let seconds = Date().timeIntervalSince(started)
+        print("Tidied \(page.count) strokes on a full page in \(seconds) seconds")
+        XCTAssertEqual(result.lineAngles.count, 20)
+        XCTAssertGreaterThan(result.strokes.count, page.count * 95 / 100)
+        XCTAssertLessThan(seconds, 15)
+    }
+
     func testDotsStayWithTheirLetters() {
         let strokes = MadeUpWriting(seed: 4).strokes("it is still in it", at: CGPoint(x: 40, y: 80), degrees: -25)
         let result = HandwritingTidy.tidy(strokes)

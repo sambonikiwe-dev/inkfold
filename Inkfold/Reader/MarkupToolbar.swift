@@ -212,7 +212,7 @@ struct MarkupToolbar: View {
                 }
                 hint("Circle strokes to recolour them")
             case .tidy:
-                hint(session.tidyMessage ?? "Circle a line of writing to tidy it")
+                hint(session.tidyMessage ?? "Circle writing to tidy it. To write, pick the pen")
             case .move:
                 hint("Circle strokes, then drag to move them")
             }
@@ -290,7 +290,12 @@ struct ToolStylePopover: View {
                 }
             }
             .pickerStyle(.segmented)
-            if tool == .highlighter {
+            if tool == .pen {
+                Toggle("Tidy as I write", isOn: $session.tidiesAsYouWrite)
+                Text("When you pause, new handwriting is tidied at the angle you wrote it. Undo brings your original back.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else if tool == .highlighter {
                 Toggle("Snap to text", isOn: $session.snapsToText)
                 Text("A stroke across printed words becomes a real highlight. On scans it stays freehand.")
                     .font(.footnote)

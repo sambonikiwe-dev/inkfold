@@ -70,6 +70,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     let displayName: String
     let engine: PDFKitEngine
     let ink = InkStore()
+    let autoTidy = AutoTidy()
     let undoManager = UndoManager()
     let overlayProvider = InkOverlayProvider()
     let thumbnailChanges = ThumbnailChanges()
@@ -79,7 +80,13 @@ final class DocumentSession: ObservableObject, Identifiable {
     @Published private(set) var saveState: SaveState = .saved
     @Published private(set) var pageCount: Int
     @Published private(set) var structureVersion = 0
-    @Published var currentPageIndex: Int
+    @Published var currentPageIndex: Int {
+        didSet {
+            if currentPageIndex != oldValue {
+                autoTidy.cancel()
+            }
+        }
+    }
     @Published var hasTextSelection = false
     @Published var noteDraft: NoteDraft?
     @Published var tool: MarkupTool = .pen {
@@ -113,6 +120,12 @@ final class DocumentSession: ObservableObject, Identifiable {
         }
     }
     @Published var tidyMessage: String?
+    @Published var tidiesAsYouWrite: Bool {
+        didSet {
+            autoTidy.cancel()
+            Preferences.tidiesAsYouWrite = tidiesAsYouWrite
+        }
+    }
     @Published var recolourIndex = 0
     @Published var notice: String?
     @Published var excerptDraft: ExcerptDraft?
@@ -167,8 +180,10 @@ final class DocumentSession: ObservableObject, Identifiable {
         squeezeAction = Preferences.squeezeAction
         snapsToText = Preferences.snapsToText
         lineMark = Preferences.lineMark
+        tidiesAsYouWrite = Preferences.tidiesAsYouWrite
         copyState = FileSource.isLocalCopy(path: file.url.path, appContainerPath: NSHomeDirectory()) ? .localOnly : .original
         overlayProvider.session = self
+        autoTidy.session = self
         ink.liftAll(in: engine.document)
     }
 
@@ -277,6 +292,7 @@ final class DocumentSession: ObservableObject, Identifiable {
 
     func inkDidChange(on page: PDFPage, drawing: PKDrawing) {
         ink.update(page, drawing: drawing)
+        autoTidy.inkChanged(on: page)
         thumbnailChanges.pageChanged(page)
         markEdited()
     }
@@ -294,6 +310,7 @@ final class DocumentSession: ObservableObject, Identifiable {
         _ = ink.lift(page)
         ink.update(page, drawing: drawing)
         overlayProvider.overlay(for: page)?.setDrawing(drawing)
+        autoTidy.inkChanged(on: page)
         thumbnailChanges.pageChanged(page)
         undoManager.registerUndo(withTarget: self) { session in
             session.replaceDrawing(on: page, with: previous, undoingTo: drawing)
@@ -997,8 +1014,18 @@ final class DocumentSession: ObservableObject, Identifiable {
         return InkStore.copy(of: base, adding: ink.pending(in: engine.document))
     }
 
+    /// Keeps the ink as written when the app stops being active, and saves it once
+    /// the app is in the background.
+    func leaveApp(inBackground: Bool) {
+        autoTidy.cancel()
+        if inBackground {
+            saveNow()
+        }
+    }
+
     /// Saves, then drops the backup of the original unless the save failed.
     func close(completion: @escaping () -> Void) {
+        autoTidy.stop()
         ink.settleAll()
         saveNow { [weak self] in
             guard let self else { return completion() }
@@ -1030,6 +1057,7 @@ enum Preferences {
     private static let squeezeKey = "pencilSqueezeAction"
     private static let snapKey = "snapsToText"
     private static let lineMarkKey = "lineMark"
+    private static let autoTidyKey = "tidiesAsYouWrite"
 
     static var palette: ToolPalette {
         get {
@@ -1055,6 +1083,11 @@ enum Preferences {
     static var snapsToText: Bool {
         get { UserDefaults.standard.object(forKey: snapKey) as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: snapKey) }
+    }
+
+    static var tidiesAsYouWrite: Bool {
+        get { UserDefaults.standard.bool(forKey: autoTidyKey) }
+        set { UserDefaults.standard.set(newValue, forKey: autoTidyKey) }
     }
 
     static var lineMark: TextLineMark {

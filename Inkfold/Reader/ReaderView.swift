@@ -113,8 +113,8 @@ struct ReaderView: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background {
-                session.saveNow()
+            if phase != .active {
+                session.leaveApp(inBackground: phase == .background)
             }
         }
     }

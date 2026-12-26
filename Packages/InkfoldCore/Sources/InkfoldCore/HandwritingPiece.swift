@@ -187,6 +187,7 @@ final class InkPiece {
     let reach: Double
     let thickness: Double
     let centre: CGPoint
+    private let bounds: InkSpan
     var samples: [CGPoint] = []
     var localSize = 0.0
     var headingX = 0.0
@@ -201,6 +202,7 @@ final class InkPiece {
         self.index = index
         self.points = points
         length = InkMath.length(of: points)
+        bounds = InkSpan(points)
         let extents = (0..<12).map { InkMath.extent(points, along: Double($0) * .pi / 12) }
         reach = extents.max() ?? 0
         thickness = extents.min() ?? 0
@@ -225,8 +227,12 @@ final class InkPiece {
         samples.reduce(Double.infinity) { min($0, InkMath.distance($1, point)) }
     }
 
-    /// Closest approach to another stroke, checked at every second sample.
-    func distance(to other: InkPiece) -> Double {
+    /// Closest approach to another stroke, checked at every second sample, or
+    /// infinity when they can't be nearer than `limit`.
+    func distance(to other: InkPiece, within limit: Double = .infinity) -> Double {
+        let across = max(bounds.minX - other.bounds.maxX, other.bounds.minX - bounds.maxX)
+        let down = max(bounds.minY - other.bounds.maxY, other.bounds.minY - bounds.maxY)
+        guard max(across, down) <= limit else { return .infinity }
         var best = Double.infinity
         for a in stride(from: 0, to: samples.count, by: 2) {
             for b in stride(from: 0, to: other.samples.count, by: 2) {

@@ -14,26 +14,40 @@ enum LineFinder {
 
     private static func measureLocalSizes(_ pieces: [InkPiece], fallback: Double) {
         for piece in pieces {
-            let near = pieces
-                .map { (piece: $0, distance: InkMath.distance($0.centre, piece.centre)) }
-                .sorted { $0.distance < $1.distance }
-                .prefix(14)
-                .map(\.piece)
-            let size = InkPiece.letterSize(of: near)
+            let size = InkPiece.letterSize(of: nearest(14, to: piece, among: pieces))
             piece.localSize = size > 0 ? size : fallback
         }
+    }
+
+    private static func nearest(_ count: Int, to piece: InkPiece, among pieces: [InkPiece]) -> [InkPiece] {
+        var found: [(piece: InkPiece, distance: Double)] = []
+        for other in pieces {
+            let distance = InkMath.distance(other.centre, piece.centre)
+            if found.count == count, let last = found.last, distance >= last.distance { continue }
+            let place = found.firstIndex { distance < $0.distance } ?? found.count
+            found.insert((other, distance), at: place)
+            if found.count > count {
+                found.removeLast()
+            }
+        }
+        return found.map(\.piece)
     }
 
     /// Finds the direction the ink around each stroke lines up in: seen along the
     /// writing, the ink falls into a few dense rows. Headings are kept at twice
     /// the angle, so opposite directions agree.
     private static func measureAngles(_ pieces: [InkPiece]) {
+        let across = (0..<steps).map { step -> (x: Double, y: Double) in
+            let angle = Double(step) * .pi / Double(steps)
+            return (-sin(angle), cos(angle))
+        }
         for piece in pieces {
             let bin = piece.localSize / 4
             let radius = 5 * piece.localSize
             var near: [(x: Double, y: Double, weight: Double)] = []
             for other in pieces where InkMath.distance(other.centre, piece.centre) <= radius + other.reach {
-                for point in other.samples {
+                for index in stride(from: 0, to: other.samples.count, by: 2) {
+                    let point = other.samples[index]
                     let x = Double(point.x - piece.centre.x)
                     let y = Double(point.y - piece.centre.y)
                     let squared = x * x + y * y
@@ -45,9 +59,7 @@ enum LineFinder {
             let half = Int(radius / bin) + 2
             var scores = [Double](repeating: 0, count: steps)
             for step in 0..<steps {
-                let angle = Double(step) * .pi / Double(steps)
-                let nx = -sin(angle)
-                let ny = cos(angle)
+                let (nx, ny) = across[step]
                 var rows = [Double](repeating: 0, count: 2 * half + 1)
                 for sample in near {
                     let place = (sample.x * nx + sample.y * ny) / bin
@@ -177,7 +189,7 @@ enum LineFinder {
         lines = absorbStrays(lines)
         for piece in small {
             let nearest = lines
-                .map { line in (line: line, distance: line.pieces.reduce(Double.infinity) { min($0, piece.distance(to: $1)) }) }
+                .map { line in (line: line, distance: line.pieces.reduce(Double.infinity) { min($0, piece.distance(to: $1, within: 1.6 * size)) }) }
                 .min { $0.distance < $1.distance }
             if let nearest, nearest.distance < 1.6 * size {
                 nearest.line.pieces.append(piece)
@@ -277,7 +289,7 @@ enum LineFinder {
               x > host.minX - 1.5 * size, x < host.maxX + 1.5 * size,
               abs(stray.middle(at: x) - host.middle(at: x)) < 1.1 * size else { return false }
         return stray.pieces.contains { part in
-            host.pieces.contains { part.distance(to: $0) < 0.4 * size }
+            host.pieces.contains { part.distance(to: $0, within: 0.4 * size) < 0.4 * size }
         }
     }
 }
