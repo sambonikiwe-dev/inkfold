@@ -185,10 +185,9 @@ extension GapPlanner {
         }
     }
 
-    /// Finds lines added before Inkfold kept a record of them, from the rules it
-    /// drew: sets of exactly four, `lineSpacing` apart, for every five lines. A
-    /// ruled page has more in a row, so it is never mistaken for added lines. The
-    /// `windows` its content was drawn through show where a column's block ended.
+    /// Finds lines added before they were recorded, by their rules: exactly four in
+    /// a row for every five lines, where ruled paper has more. The `windows` the
+    /// content was drawn through show where a column's block ended.
     public static func unrecordedSpaces(
         rules: [CGRect], windows: [CGRect], recorded: [AddedSpace], rotation: Int, pageSize: CGSize
     ) -> [AddedSpace] {

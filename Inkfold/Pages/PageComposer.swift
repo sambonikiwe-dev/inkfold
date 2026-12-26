@@ -3,14 +3,11 @@ import InkfoldCore
 import PDFKit
 import UIKit
 
-/// Builds pages with added lines from the original page, which is kept inside
-/// the PDF in an invisible annotation. Working from the original means taking
-/// every line out gives the page back exactly as it was.
+/// Builds pages with added lines from the original page, kept inside the PDF in
+/// an invisible annotation, so taking every line out gives that page back.
+/// Originals over `largestStored` bytes aren't kept, so files don't balloon.
 enum PageComposer {
     static let key = PDFAnnotationKey(rawValue: "/InkfoldOriginal")
-
-    /// Originals larger than this aren't stored, so files don't balloon. Lines on
-    /// such pages still come out, working from the page as it is.
     static let largestStored = 12_000_000
 
     struct Original {
@@ -55,10 +52,9 @@ enum PageComposer {
         return document.dataRepresentation().flatMap { open($0, recipe: nil) }
     }
 
-    /// The page after `plan`, with its annotations moved to match. `ink` is the
-    /// handwriting kept off the page while it is open. Anything centred in the
-    /// area taken out goes with it. Records of added lines that turn with the
-    /// plan are left out, for the caller to write again.
+    /// The page after `plan`, with its annotations and `ink`, the handwriting kept
+    /// off an open page, moved to match or taken out. The caller writes the
+    /// records of added lines at the plan's rotation again.
     static func page(
         applying plan: GapPlan,
         to page: PDFPage,

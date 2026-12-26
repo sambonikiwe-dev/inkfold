@@ -1,11 +1,10 @@
 import Foundation
 
 /// Zoom levels for the reader, where 1 means the page fills the reader's width.
+/// `sharpestScale` is the largest PDF scale at which ink is drawn fully sharp.
 public enum ZoomLevels {
     public static let steps: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4]
     public static let smallest = 0.5
-
-    /// The largest PDF scale at which ink is still drawn at full sharpness.
     public static let sharpestScale = 4.0
     static let tolerance = 0.01
 

@@ -2,10 +2,9 @@ import CoreGraphics
 import InkfoldCore
 import PDFKit
 
-/// Finds the pictures and drawn shapes on a page by reading its content, so
-/// writing space can open around them. It also finds the rules Inkfold drew for
-/// added lines, the windows content is clipped to, and where each run of text
-/// that shows begins. Everything is in the page's display space.
+/// Reads a page's content, in display space: its pictures and drawn shapes, the
+/// rules of added lines, the windows content is clipped to, and where each run
+/// of text that shows begins.
 enum PictureFinder {
     struct Found: Equatable {
         var images: [CGRect] = []

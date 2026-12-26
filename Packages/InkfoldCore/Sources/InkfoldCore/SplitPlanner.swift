@@ -88,10 +88,9 @@ public enum SplitPlanner {
     }
 }
 
-/// A band of writing space opened inside one page. Content above the band stays
-/// where it is, content below moves down by the band's height, and the page grows
-/// to fit. Pieces use the same coordinates as `SplitOutput`. Taking a band out
-/// works the other way, and `removedArea` is the part of the old page that goes.
+/// A band of writing space opened inside one page or taken out of it. Content
+/// below moves by the band's height and the page grows or shrinks to fit. Pieces
+/// use `SplitOutput`'s coordinates, and `removedArea` is what a removal drops.
 public struct GapPlan: Equatable {
     public var pageBox: CGRect
     public var rotation: Int

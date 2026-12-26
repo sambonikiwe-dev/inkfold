@@ -1,10 +1,9 @@
 import Foundation
 import CoreGraphics
 
-/// How a page with added lines is put together: which parts of the original
-/// page show where, and the ruled areas between them. Each change is worked out
-/// from the original, so parts join up again when lines are taken out, and the
-/// page never fills up with copies of itself.
+/// Which parts of the original page show where on a page with added lines, and
+/// the ruled areas between them. Changes are worked out from the original, so
+/// parts join up again and the page never fills up with copies of itself.
 public struct PageRecipe: Codable, Equatable {
     /// A part of the original page, in its PDF space, and how far it has moved.
     public struct Part: Codable, Equatable {
