@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 struct ReaderView: View {
     @ObservedObject var session: DocumentSession
     let onClose: () -> Void
+    let onOpenOther: (ExcerptPlace) -> Void
 
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
@@ -13,6 +14,8 @@ struct ReaderView: View {
     @State private var showsJump = false
     @State private var showsPencilSettings = false
     @State private var showsNotes = false
+    @State private var showsThemes = false
+    @State private var excerptPlace: ExcerptPlace?
     @State private var exportName = ""
     @State private var keepsBothAfterExport = false
     @State private var conflictDismissed = false
@@ -59,6 +62,9 @@ struct ReaderView: View {
         }
         .sheet(isPresented: $showsNotes) {
             NotesSheet(session: session)
+        }
+        .fullScreenCover(isPresented: $showsThemes, onDismiss: openExcerptPlace) {
+            ResearchBoardView(backTitle: "Back to PDF", openDocumentID: session.recordID) { excerptPlace = $0 }
         }
         .sheet(isPresented: $showsPencilSettings) {
             PencilSettingsSheet(session: session)
@@ -117,6 +123,9 @@ struct ReaderView: View {
     private var toolbarContent: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarLeading) {
             Button("Done", action: onClose)
+            if isRegular {
+                themesButton
+            }
             Text(session.saveState.label)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -171,6 +180,7 @@ struct ReaderView: View {
                         .monospacedDigit()
                 }
                 .accessibilityLabel("Go to page")
+                .accessibilityValue("\(session.currentPageIndex + 1) of \(session.pageCount)")
                 Button {
                     showsPages = true
                 } label: {
@@ -180,6 +190,7 @@ struct ReaderView: View {
             }
             Menu {
                 if !isRegular {
+                    themesButton
                     Button {
                         showsJump = true
                     } label: {
@@ -223,6 +234,27 @@ struct ReaderView: View {
                 Image(systemName: "ellipsis.circle")
             }
             .accessibilityLabel("More")
+        }
+    }
+
+    private var themesButton: some View {
+        Button {
+            HighlightStore.shared.record(session.engine.document, id: session.recordID, name: session.displayName)
+            showsThemes = true
+        } label: {
+            Label("Themes", systemImage: "books.vertical")
+                .labelStyle(.titleAndIcon)
+        }
+    }
+
+    /// Goes to an excerpt picked on the themes page, in this PDF or another one.
+    private func openExcerptPlace() {
+        guard let place = excerptPlace else { return }
+        excerptPlace = nil
+        if place.recordID == session.recordID {
+            session.go(toPage: place.page)
+        } else {
+            onOpenOther(place)
         }
     }
 

@@ -30,10 +30,11 @@ Inkfold is an iPad-first app for checking and annotating PDF notes with Apple Pe
 
 **Phase 3, research**
 
-- **Projects and codebook:** research projects with constructs and subtopics.
-- **Tagging:** select text and choose Highlight and tag, or tag an existing highlight from Notes and highlights.
-- **Research board:** every tagged excerpt across all PDFs, grouped by construct, with a tap to open the PDF at that page.
-- **Export:** each construct's excerpts as a Word document or Markdown, with the source and page for each quote.
+- **Projects and codebook:** research projects with themes and subtopics.
+- **Tagging:** highlight a passage and tap Add to a theme, select text and choose Highlight and tag, or tag a highlight from the Themes page.
+- **Themes page:** opens from Themes in the Library's top bar and in an open PDF's (in the ⋯ menu where the window is narrow), and goes back to the same place. On a wide window it shows three columns: the themes with their colours and counts, the excerpts under the chosen theme from every PDF, and the tags of the picked excerpt. Portrait shows two columns and a narrow Split View shows one, with tagging in a sheet. Subtopic buttons narrow the list, and Open in PDF goes to the excerpt's page. Edits wait for Save tags, and leaving with unsaved ones asks first.
+- **Untagged highlights:** every highlight over readable text in the Library's PDFs that has no theme in the open project. Inkfold reads the files that changed each time the page opens. It doesn't download files that aren't on the iPad. Those, and files that are gone, keep the highlights found earlier, and the page names them.
+- **Export:** each theme's excerpts as a Word document or Markdown, with the source and page for each quote.
 
 Not built yet: direct sign-in to OneDrive and Google Drive (the Files app already reaches both), and iCloud sync of the library and research projects. Both need accounts that only the owner can set up; see below.
 
@@ -69,7 +70,7 @@ Inkfold/
   Ink/          PencilKit canvases over each page, and stroke to PDF annotation conversion
   Reader/       reader screen, tool bar, search, go to page, sticky note editor
   Pages/        page tools and rendering of template and split pages
-  Research/     research projects, tagging, the research board and exports
+  Research/     research projects, tagging, the themes page and exports
   Support/      small bridges between the core package and UIKit
 Packages/InkfoldCore/             platform-free maths with unit tests
   PageSpaceMapper                 PDF space to screen space for every page rotation

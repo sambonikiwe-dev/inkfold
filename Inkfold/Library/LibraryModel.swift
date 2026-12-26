@@ -6,7 +6,7 @@ import SwiftUI
 /// The library and the list of open files, shared by every window so two windows
 /// never overwrite each other's list or edit the same PDF at once.
 final class LibraryStore: ObservableObject {
-    static let shared = LibraryStore()
+    static let shared = LibraryStore(folder: StoreLocation.folder)
 
     @Published private(set) var index: LibraryIndex
     @Published private(set) var backups: [BackupEntry] = []
@@ -69,6 +69,7 @@ final class LibraryModel: ObservableObject {
 
     private let store: LibraryStore
     private var openingPath: String?
+    private var nextToOpen: (recordID: UUID, page: Int)?
     private var subscriptions: Set<AnyCancellable> = []
 
     init(store: LibraryStore = .shared) {
@@ -139,7 +140,21 @@ final class LibraryModel: ObservableObject {
         }
     }
 
+    /// Closes one PDF, then opens another at a page once the first has left the screen.
+    func close(_ session: DocumentSession, thenOpen recordID: UUID, page: Int) {
+        nextToOpen = (recordID, page)
+        close(session)
+    }
+
+    func openNext() {
+        guard let next = nextToOpen else { return }
+        nextToOpen = nil
+        guard errorMessage == nil else { return }
+        open(recordID: next.recordID, page: next.page)
+    }
+
     func close(_ session: DocumentSession) {
+        HighlightStore.shared.record(session.engine.document, id: session.recordID, name: session.displayName)
         session.close { [weak self] in
             guard let self else { return }
             self.store.change {
@@ -167,6 +182,7 @@ final class LibraryModel: ObservableObject {
 
     func remove(_ record: DocumentRecord) {
         store.change { $0.remove(record.id) }
+        HighlightStore.shared.forget(record.id)
     }
 
     func discard(_ backup: BackupEntry) {

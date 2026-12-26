@@ -14,7 +14,9 @@ public struct Construct: Codable, Equatable, Identifiable, Hashable {
     }
 }
 
-/// A tagged passage from a PDF, with enough to find its page again.
+/// A tagged passage from a PDF, with enough to find its page again. `markedText`
+/// is the passage as it was highlighted, kept when `text` is edited so the
+/// highlight in the PDF still counts as tagged.
 public struct Excerpt: Codable, Equatable, Identifiable {
     public var id: UUID
     public var documentID: UUID
@@ -25,6 +27,7 @@ public struct Excerpt: Codable, Equatable, Identifiable {
     public var subtopic: String
     public var note: String
     public var createdAt: Date
+    public var markedText: String?
 
     public init(
         id: UUID = UUID(),
@@ -46,10 +49,21 @@ public struct Excerpt: Codable, Equatable, Identifiable {
         self.subtopic = subtopic
         self.note = note
         self.createdAt = createdAt
+        markedText = text
     }
 
     public var source: String {
         "\((documentName as NSString).deletingPathExtension), page \(pageIndex + 1)"
+    }
+
+    /// The file and page as a card shows them.
+    public var shortSource: String {
+        "\(documentName) · p. \(pageIndex + 1)"
+    }
+
+    /// The passage without the line breaks it has on the page.
+    public var passage: String {
+        PassageText.joined(text.components(separatedBy: .newlines))
     }
 }
 
@@ -118,6 +132,14 @@ public struct ResearchProject: Codable, Equatable, Identifiable {
         excerpts
             .filter { $0.constructIDs.contains(constructID) }
             .sorted { ($0.documentName, $0.pageIndex, $0.createdAt) < ($1.documentName, $1.pageIndex, $1.createdAt) }
+    }
+
+    /// The subtopics that excerpts of one construct use, in codebook order, then
+    /// any others by name.
+    public func subtopicsInUse(for constructID: UUID) -> [String] {
+        let used = Set(excerpts.filter { $0.constructIDs.contains(constructID) }.map(\.subtopic)).subtracting([""])
+        let listed = (constructs.first { $0.id == constructID }?.subtopics ?? []).filter { used.contains($0) }
+        return listed + used.subtracting(listed).sorted()
     }
 
     public var untagged: [Excerpt] {
