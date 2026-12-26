@@ -68,10 +68,9 @@ public enum HighlightGrouping {
 }
 
 public enum HighlightMatch {
-    /// True when a highlight read back from a PDF is the passage of an excerpt.
-    /// Reading text back can gain or lose a letter at either end, so the edges of
-    /// longer passages don't have to agree. Short ones have to match almost exactly,
-    /// because a word on its own turns up in many passages.
+    /// True when a highlight read back from a PDF is an excerpt's passage. Text
+    /// read back can gain or lose a letter at either end, so long passages match on
+    /// their middle. Short ones must match almost exactly, as single words recur.
     static func isSame(_ highlight: String, as excerpt: String) -> Bool {
         guard !highlight.isEmpty, !excerpt.isEmpty else { return false }
         if highlight == excerpt { return true }

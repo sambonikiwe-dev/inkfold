@@ -44,9 +44,9 @@ final class HighlightStore: ObservableObject {
         }
     }
 
-    /// Reads every PDF that changed since last time, newest first, away from the
-    /// main thread but ahead of background work, since the page waits for it. Files that aren't on this iPad are left alone rather than
-    /// downloaded, and keep the highlights found earlier.
+    /// Reads every PDF that changed since last time, newest first, off the main
+    /// thread. Files that aren't on this iPad aren't downloaded, and keep the
+    /// highlights found earlier. The page waits for this, so it runs promptly.
     func check(_ records: [DocumentRecord], skipping openID: UUID? = nil, completion: (() -> Void)? = nil) {
         let check = UUID()
         currentCheck = check
