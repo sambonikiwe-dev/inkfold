@@ -138,7 +138,8 @@ final class RemoveLinesTests: XCTestCase {
         session.addSpace(onPage: 0, atDisplayY: 170, displayX: 450)
         XCTAssertEqual(try wordsY("Right column line number 9", in: session), last + 120, accuracy: 0.5)
         let old = try openSession(withoutRecords(session))
-        let space = try XCTUnwrap(try page(old).addedSpaces.first, "Rules found: \(PictureFinder.find(on: try page(old)).rules)")
+        let rules = PictureFinder.find(on: try page(old)).rules
+        let space = try XCTUnwrap(try page(old).addedSpaces.first, "Rules found: \(rules)")
         old.chooseSpace(onPage: 0, at: CGPoint(x: space.area.midX, y: space.area.midY))
         old.removeSpace()
         XCTAssertEqual(try wordsY("Right column line number 9", in: old), last, accuracy: 0.5)
