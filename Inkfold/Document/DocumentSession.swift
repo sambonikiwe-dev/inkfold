@@ -86,6 +86,7 @@ final class DocumentSession: ObservableObject, Identifiable {
             }
             if tool != oldValue {
                 lastHighlight = nil
+                tidyMessage = nil
             }
             applyToolToOverlays()
         }
@@ -102,9 +103,13 @@ final class DocumentSession: ObservableObject, Identifiable {
             Preferences.allowsFingerDrawing = allowsFingerDrawing
         }
     }
-    @Published var lassoRecolours = false {
-        didSet { applyToolToOverlays() }
+    @Published var lassoAction: LassoAction = .move {
+        didSet {
+            tidyMessage = nil
+            applyToolToOverlays()
+        }
     }
+    @Published var tidyMessage: String?
     @Published var recolourIndex = 0
     @Published var notice: String?
     @Published var excerptDraft: ExcerptDraft?
@@ -172,7 +177,7 @@ final class DocumentSession: ObservableObject, Identifiable {
         case .eraser:
             return PKEraserTool(.vector)
         case .lasso:
-            return lassoRecolours ? nil : PKLassoTool()
+            return lassoAction == .move ? PKLassoTool() : nil
         case .textMarkup, .note:
             return nil
         }
@@ -187,7 +192,7 @@ final class DocumentSession: ObservableObject, Identifiable {
         let mode: OverlayMode
         if spacePlacement == .choosing || !tool.drawsInk {
             mode = .off
-        } else if tool == .lasso && lassoRecolours {
+        } else if tool == .lasso && lassoAction != .move {
             mode = .lasso
         } else {
             mode = .draw
@@ -244,7 +249,8 @@ final class DocumentSession: ObservableObject, Identifiable {
         replaceDrawing(on: page, with: result.drawing, undoingTo: before)
     }
 
-    private func replaceDrawing(on page: PDFPage, with drawing: PKDrawing, undoingTo previous: PKDrawing) {
+    /// Swaps a page's ink as one step that undo takes back exactly.
+    func replaceDrawing(on page: PDFPage, with drawing: PKDrawing, undoingTo previous: PKDrawing) {
         _ = ink.lift(page)
         ink.update(page, drawing: drawing)
         overlayProvider.overlay(for: page)?.setDrawing(drawing)

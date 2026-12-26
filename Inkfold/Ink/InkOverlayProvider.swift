@@ -26,7 +26,7 @@ final class InkOverlayProvider: NSObject, PDFPageOverlayViewProvider {
                 session?.inkDidChange(on: page, drawing: drawing)
             }
             overlay.onLassoFinished = { [weak session] page, loop in
-                session?.recolourStrokes(on: page, inside: loop)
+                session?.finishLasso(on: page, inside: loop)
             }
             overlay.onStrokeAdded = { [weak session] page, stroke in
                 session?.textSnap(for: stroke, on: page)
