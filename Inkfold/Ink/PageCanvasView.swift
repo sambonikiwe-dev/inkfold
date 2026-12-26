@@ -23,6 +23,8 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
     private let lassoGesture = UIPanGestureRecognizer()
     private let lassoLayer = CAShapeLayer()
     private var lassoPoints: [CGPoint] = []
+    private let spaceLayer = CAShapeLayer()
+    private var outlined: [CGRect] = []
     private var strokeCount = 0
     private var scaleObserver: NSObjectProtocol?
     private var pendingRescale: DispatchWorkItem?
@@ -51,6 +53,9 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
         lassoLayer.lineDashPattern = [6, 4]
         lassoLayer.lineWidth = 1.5
         layer.addSublayer(lassoLayer)
+        spaceLayer.strokeColor = UIColor.systemBlue.cgColor
+        spaceLayer.lineDashPattern = [6, 4]
+        layer.addSublayer(spaceLayer)
         scaleObserver = NotificationCenter.default.addObserver(forName: .PDFViewScaleChanged, object: nil, queue: .main) { [weak self] _ in
             self?.rescaleSoon()
         }
@@ -88,6 +93,7 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard displaySize.width > 0, bounds.width > 0 else { return }
+        drawOutline()
         let fit = bounds.width / displaySize.width
         let current = canvas.zoomScale
         let wanted = min(max(fit * magnification, fit, 0.25), Self.largestZoom)
@@ -109,6 +115,30 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
         canvas.center = centre
         canvas.transform = CGAffineTransform(scaleX: shrink, y: shrink)
         canvas.pinchGestureRecognizer?.isEnabled = false
+    }
+
+    /// Points out added lines on the page, in its display space, so it's clear
+    /// which ones can be picked or are about to change.
+    func outline(_ areas: [CGRect], filled: Bool) {
+        spaceLayer.fillColor = filled ? UIColor.systemBlue.withAlphaComponent(0.12).cgColor : nil
+        guard areas != outlined else { return }
+        outlined = areas
+        drawOutline()
+    }
+
+    private func drawOutline() {
+        guard !outlined.isEmpty, displaySize.width > 0 else {
+            spaceLayer.path = nil
+            return
+        }
+        let fit = bounds.width / displaySize.width
+        let path = UIBezierPath()
+        for area in outlined {
+            let shown = area.applying(CGAffineTransform(scaleX: fit, y: fit)).insetBy(dx: 2, dy: 1)
+            path.append(UIBezierPath(roundedRect: shown, cornerRadius: 4))
+        }
+        spaceLayer.lineWidth = 1.5 / max(magnification, 0.01)
+        spaceLayer.path = path.cgPath
     }
 
     private func rescaleSoon() {

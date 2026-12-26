@@ -4,9 +4,15 @@ import UIKit
 
 /// Renders new pages: paper templates, and the halves or extended page a split produces.
 enum PageFactory {
-    private static let ruleColour = UIColor(red: 0.64, green: 0.73, blue: 0.87, alpha: 1)
+    private static let ruleParts: [CGFloat] = [0.64, 0.73, 0.87]
+    private static let ruleColour = UIColor(red: ruleParts[0], green: ruleParts[1], blue: ruleParts[2], alpha: 1)
     private static let strongColour = UIColor(red: 0.55, green: 0.57, blue: 0.62, alpha: 1)
     private static let dotColour = UIColor(red: 0.6, green: 0.62, blue: 0.68, alpha: 1)
+
+    /// True for the red, green and blue that Inkfold draws its ruled lines in.
+    static func isRuleColour(_ parts: [CGFloat]) -> Bool {
+        parts.count == 3 && zip(parts, ruleParts).allSatisfy { abs($0 - $1) < 0.02 }
+    }
 
     static func templatePage(style: PaperStyle, displaySize: CGSize, keepingSourceIn sources: inout [PDFDocument]) -> PDFPage? {
         let bounds = CGRect(origin: .zero, size: displaySize)
@@ -60,11 +66,15 @@ enum PageFactory {
         return result
     }
 
-    /// Draws `page` taller with a band of writing space opened inside it. The
-    /// content and annotations below the band move down with it.
+    /// Draws `page` with a band of writing space opened inside it or taken out.
+    /// Annotations move with the content around them, and so does `ink`, the
+    /// handwriting kept off the page while it is open. Anything centred in the
+    /// area taken out goes with it. Records of added lines that turn with the
+    /// plan are left out, for the caller to write again.
     static func page(
-        opening plan: GapPlan,
-        in page: PDFPage,
+        applying plan: GapPlan,
+        to page: PDFPage,
+        ink: [PDFAnnotation],
         style: PaperStyle,
         keepingSourceIn sources: inout [PDFDocument]
     ) -> PDFPage? {
@@ -88,12 +98,19 @@ enum PageFactory {
         }
         guard let document = PDFDocument(data: data), let newPage = document.page(at: 0) else { return nil }
         sources.append(document)
-        newPage.rotation = plan.rotation
-        for annotation in page.annotations where annotation.type != "Popup" && annotation.type != "Widget" {
+        newPage.rotation = page.rotation
+        let box = page.bounds(for: .cropBox)
+        for annotation in page.annotations + ink where annotation.type != "Popup" && annotation.type != "Widget" {
+            guard SpaceMarker.space(from: annotation, pageBox: box)?.rotation != plan.rotation,
+                  !isRemoved(annotation, by: plan) else { continue }
             guard let index = SplitPlanner.outputIndex(for: annotation.bounds, in: plan.pieces) else { continue }
             place(annotation, movedBy: plan.pieces[index].translation, on: newPage)
         }
         return newPage
+    }
+
+    static func isRemoved(_ annotation: PDFAnnotation, by plan: GapPlan) -> Bool {
+        plan.removedArea?.contains(CGPoint(x: annotation.bounds.midX, y: annotation.bounds.midY)) ?? false
     }
 
     /// Copies an annotation onto `page`, moved by `offset`, and moves its pop-up

@@ -54,6 +54,11 @@ final class InkStore {
         live[ObjectIdentifier(page)]?.drawing = drawing
     }
 
+    /// One page's handwriting as annotations, without putting them on the page.
+    func annotations(for page: PDFPage) -> [PDFAnnotation] {
+        InkConverter.annotations(for: lift(page), mapper: page.inkfoldMapper)
+    }
+
     func isLive(_ page: PDFPage) -> Bool {
         live[ObjectIdentifier(page)] != nil
     }

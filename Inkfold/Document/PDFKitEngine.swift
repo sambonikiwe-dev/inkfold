@@ -69,6 +69,10 @@ final class PDFKitEngine: PDFEngine {
         let outputs = SplitPlanner.plan(mode: mode, pageBox: page.bounds(for: .cropBox), rotation: page.rotation)
         let pages = PageFactory.pages(splitting: page, into: outputs, style: style, keepingSourceIn: &sourceDocuments)
         guard !pages.isEmpty, pages.count == outputs.count else { return false }
+        if mode == .extendDown, let newPage = pages.first, let output = outputs.first {
+            let space = AddedSpace(rotation: output.rotation, area: output.writingArea, blockEnd: Double(output.writingArea.maxY))
+            newPage.addAnnotation(SpaceMarker.annotation(for: space, pageBox: newPage.bounds(for: .cropBox)))
+        }
         document.removePage(at: index)
         for (offset, newPage) in pages.enumerated() {
             document.insert(newPage, at: index + offset)
@@ -78,14 +82,69 @@ final class PDFKitEngine: PDFEngine {
 
     /// Opens a band of writing space `height` points tall at `displayY` on the
     /// page, pushing what is below it down, across the page or in one column
-    /// as far as `columnEnd`.
-    func insertGap(atPage index: Int, displayY: CGFloat, height: CGFloat, column: ClosedRange<Double>? = nil, columnEnd: Double? = nil, style: PaperStyle) -> Bool {
+    /// as far as `columnEnd`. `ink` is the handwriting to move with the page.
+    func insertGap(atPage index: Int, displayY: CGFloat, height: CGFloat, column: ClosedRange<Double>? = nil, columnEnd: Double? = nil, style: PaperStyle, ink: [PDFAnnotation] = []) -> Bool {
         guard let page = document.page(at: index), height > 0 else { return false }
         let plan = GapPlanner.plan(pageBox: page.bounds(for: .cropBox), rotation: page.rotation, atDisplayY: Double(displayY), height: Double(height), column: column, columnEnd: columnEnd)
-        guard let newPage = PageFactory.page(opening: plan, in: page, style: style, keepingSourceIn: &sourceDocuments) else { return false }
-        document.removePage(at: index)
-        document.insert(newPage, at: index)
+        guard let newPage = PageFactory.page(applying: plan, to: page, ink: ink, style: style, keepingSourceIn: &sourceDocuments) else { return false }
+        let spaces = page.addedSpaces.filter { $0.rotation == plan.rotation }
+        mark(newPage, with: GapPlanner.spaces(
+            spaces, afterOpeningAt: Double(plan.writingArea.minY), height: Double(height),
+            column: column, columnEnd: columnEnd, rotation: plan.rotation, pageWidth: Double(plan.mapper.displaySize.width)
+        ))
+        replacePage(at: index, with: newPage)
         return true
+    }
+
+    /// Takes added lines out of a page, so what they pushed down goes back up.
+    /// Content below their columns stays put if something was written in the
+    /// room they left there.
+    func removeSpace(_ space: AddedSpace, atPage index: Int, ink: [PDFAnnotation]) -> Bool {
+        guard let page = document.page(at: index) else { return false }
+        let box = page.bounds(for: .cropBox)
+        let mapper = PageSpaceMapper(pageBox: box, rotation: space.rotation)
+        let width = Double(mapper.displaySize.width)
+        let strips = GapPlanner.emptyStrips(beside: space, pageWidth: width).map { $0.insetBy(dx: 1, dy: 1) }
+        let closes = strips.isEmpty || !contents(of: page, ink: ink, mapper: mapper).contains { item in
+            strips.contains { $0.intersects(item) }
+        }
+        let plan = GapPlanner.plan(removing: space, pageBox: box, closingBelow: closes)
+        guard let newPage = PageFactory.page(applying: plan, to: page, ink: ink, style: .blank, keepingSourceIn: &sourceDocuments) else { return false }
+        let spaces = page.addedSpaces.filter { $0.rotation == space.rotation }
+        mark(newPage, with: GapPlanner.spaces(spaces, afterRemoving: space, closingBelow: closes, pageWidth: width))
+        replacePage(at: index, with: newPage)
+        return true
+    }
+
+    /// The handwriting, notes and highlights that taking `space` out would remove.
+    func markup(in space: AddedSpace, atPage index: Int, ink: [PDFAnnotation]) -> [PDFAnnotation] {
+        guard let page = document.page(at: index) else { return [] }
+        let plan = GapPlanner.plan(removing: space, pageBox: page.bounds(for: .cropBox))
+        return (page.annotations + ink).filter { annotation in
+            annotation.type != "Popup" && !SpaceMarker.isMarker(annotation) && PageFactory.isRemoved(annotation, by: plan)
+        }
+    }
+
+    @discardableResult
+    func replacePage(at index: Int, with page: PDFPage) -> Bool {
+        guard index >= 0, index < pageCount else { return false }
+        document.removePage(at: index)
+        document.insert(page, at: index)
+        return true
+    }
+
+    private func mark(_ page: PDFPage, with spaces: [AddedSpace]) {
+        let box = page.bounds(for: .cropBox)
+        spaces.forEach { page.addAnnotation(SpaceMarker.annotation(for: $0, pageBox: box)) }
+    }
+
+    /// The boxes of everything printed, drawn or written on a page, as `mapper` shows it.
+    private func contents(of page: PDFPage, ink: [PDFAnnotation], mapper: PageSpaceMapper) -> [CGRect] {
+        let markup = (page.annotations + ink).filter { $0.type != "Popup" && !SpaceMarker.isMarker($0) }.map(\.bounds)
+        let shown = page.inkfoldMapper
+        let found = PictureFinder.find(on: page)
+        let printed = GapPlanner.pictures(in: found.images + found.shapes, pageHeight: Double(shown.displaySize.height)) + page.printedLines
+        return (markup + printed.map { shown.toPDF($0) }).map { mapper.toDisplay($0) }
     }
 
     func duplicatePage(at index: Int) -> Bool {

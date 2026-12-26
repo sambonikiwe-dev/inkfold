@@ -8,6 +8,7 @@ enum PictureFinder {
     struct Found: Equatable {
         var images: [CGRect] = []
         var shapes: [CGRect] = []
+        var rules: [CGRect] = []
     }
 
     static func find(on page: PDFPage) -> Found {
@@ -17,7 +18,8 @@ enum PictureFinder {
         let mapper = page.inkfoldMapper
         return Found(
             images: reader.images.map { mapper.toDisplay($0) },
-            shapes: reader.shapes.map { mapper.toDisplay($0) }
+            shapes: reader.shapes.map { mapper.toDisplay($0) },
+            rules: reader.rules.map { mapper.toDisplay($0) }
         )
     }
 }
@@ -28,10 +30,12 @@ private final class ContentReader {
     private struct State {
         var matrix = CGAffineTransform.identity
         var clip: CGRect
+        var stroke: [CGFloat] = []
     }
 
     private(set) var images: [CGRect] = []
     private(set) var shapes: [CGRect] = []
+    private(set) var rules: [CGRect] = []
     private var state: State
     private var saved: [State] = []
     private var path = CGRect.null
@@ -71,8 +75,14 @@ private final class ContentReader {
         CGPDFOperatorTableSetCallback(table, "v") { scanner, info in ContentReader.reader(info)?.addPoints(2, scanner) }
         CGPDFOperatorTableSetCallback(table, "y") { scanner, info in ContentReader.reader(info)?.addPoints(2, scanner) }
         CGPDFOperatorTableSetCallback(table, "re") { scanner, info in ContentReader.reader(info)?.addRectangle(scanner) }
-        for name in ["S", "s", "f", "F", "f*", "B", "B*", "b", "b*"] {
+        for name in ["f", "F", "f*", "B", "B*", "b", "b*"] {
             CGPDFOperatorTableSetCallback(table, name) { _, info in ContentReader.reader(info)?.paintPath() }
+        }
+        for name in ["S", "s"] {
+            CGPDFOperatorTableSetCallback(table, name) { _, info in ContentReader.reader(info)?.strokePath() }
+        }
+        for name in ["SC", "SCN", "RG"] {
+            CGPDFOperatorTableSetCallback(table, name) { scanner, info in ContentReader.reader(info)?.setStroke(scanner) }
         }
         for name in ["W", "W*"] {
             CGPDFOperatorTableSetCallback(table, name) { _, info in ContentReader.reader(info)?.clipsToPath = true }
@@ -133,6 +143,17 @@ private final class ContentReader {
             shapes.append(shown)
         }
         endPath()
+    }
+
+    private func strokePath() {
+        if PageFactory.isRuleColour(state.stroke), !path.isNull, let shown = visible(path.insetBy(dx: -0.25, dy: -0.25)) {
+            rules.append(shown)
+        }
+        paintPath()
+    }
+
+    private func setStroke(_ scanner: CGPDFScannerRef) {
+        state.stroke = numbers(3, scanner) ?? []
     }
 
     private func endPath() {
