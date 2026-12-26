@@ -3,13 +3,57 @@ import PDFKit
 import SwiftUI
 import UIKit
 
-final class Probe {
+final class Probe: ObservableObject {
     static let shared = Probe()
+    @Published var tick = 0
     var log: [String] = []
+    private var timer: Timer?
+    private var last = ""
+    private weak var view: PDFView?
     static func has(_ name: String) -> Bool { ProcessInfo.processInfo.arguments.contains("-probe" + name) }
-    func add(_ text: String) { if log.last != text { log.append(text) } }
-    @objc func pinched(_ g: UIPinchGestureRecognizer) { add("p\(g.state.rawValue):\(String(format: "%.2f", g.scale))") }
-    @objc func panned(_ g: UIPanGestureRecognizer) { add("pan\(g.state.rawValue)/\(g.numberOfTouches)") }
+    func add(_ text: String) {
+        if log.last != text { log.append(text) }
+        DispatchQueue.main.async { self.tick += 1 }
+    }
+    @objc func pinched(_ g: UIPinchGestureRecognizer) { if g.state != .changed { add("P\(g.state.rawValue)") } }
+    func watch(_ pdf: PDFView) {
+        view = pdf
+        Self.swizzle(UIScrollView.self, #selector(setter: UIScrollView.zoomScale), #selector(UIScrollView.probe_setZoomScale(_:)))
+        Self.swizzle(UIScrollView.self, #selector(UIScrollView.setZoomScale(_:animated:)), #selector(UIScrollView.probe_setZoomScale(_:animated:)))
+        Self.swizzle(PDFView.self, #selector(setter: PDFView.scaleFactor), #selector(PDFView.probe_setScaleFactor(_:)))
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
+            guard let v = self.view, let s = v.inkfoldScrollView else { return }
+            let now = String(format: "%.2f/%.2f", s.zoomScale, v.scaleFactor)
+            if now != self.last { self.last = now; self.add(now) }
+        }
+        NotificationCenter.default.addObserver(forName: .PDFViewScaleChanged, object: pdf, queue: .main) { _ in self.add("N") }
+    }
+    static func stack() -> String {
+        Thread.callStackSymbols.dropFirst(2).prefix(9).map { line in
+            let parts = line.split(separator: " ", omittingEmptySubsequences: true)
+            return parts.dropFirst(3).joined(separator: "").prefix(60).description
+        }.joined(separator: "<")
+    }
+    static func swizzle(_ c: AnyClass, _ a: Selector, _ b: Selector) {
+        guard let x = class_getInstanceMethod(c, a), let y = class_getInstanceMethod(c, b) else { return }
+        method_exchangeImplementations(x, y)
+    }
+}
+extension UIScrollView {
+    @objc func probe_setZoomScale(_ z: CGFloat) {
+        if String(describing: type(of: self)).contains("PDF") { Probe.shared.add("setZ(\(String(format: "%.2f", z)))\(Probe.stack())") }
+        probe_setZoomScale(z)
+    }
+    @objc func probe_setZoomScale(_ z: CGFloat, animated: Bool) {
+        if String(describing: type(of: self)).contains("PDF") { Probe.shared.add("setZA(\(String(format: "%.2f", z)))\(Probe.stack())") }
+        probe_setZoomScale(z, animated: animated)
+    }
+}
+extension PDFView {
+    @objc func probe_setScaleFactor(_ z: CGFloat) {
+        Probe.shared.add("setSF(\(String(format: "%.2f", z)))\(Probe.stack())")
+        probe_setScaleFactor(z)
+    }
 }
 
 /// Keeps the reader's zoom: the limits, whether the page fills the width, and
@@ -36,7 +80,8 @@ final class ReaderZoom: ObservableObject {
     func attach(to view: PDFView) {
         observer.map(NotificationCenter.default.removeObserver)
         pdfView = view
-        view.autoScales = Probe.has("AutoScales")
+        view.autoScales = Probe.has("Plain")
+        Probe.shared.watch(view)
         observer = NotificationCenter.default.addObserver(forName: .PDFViewScaleChanged, object: view, queue: .main) { [weak self] _ in
             self?.scaleChanged()
         }
@@ -48,14 +93,8 @@ final class ReaderZoom: ObservableObject {
         if let s = pdfView?.inkfoldScrollView {
             s.pinchGestureRecognizer?.removeTarget(Probe.shared, action: nil)
             s.pinchGestureRecognizer?.addTarget(Probe.shared, action: #selector(Probe.pinched(_:)))
-            s.panGestureRecognizer.removeTarget(Probe.shared, action: nil)
-            s.panGestureRecognizer.addTarget(Probe.shared, action: #selector(Probe.panned(_:)))
-            Probe.shared.add("z\(s.minimumZoomScale)..\(s.maximumZoomScale)@\(s.zoomScale) pinch=\(String(describing: s.pinchGestureRecognizer?.isEnabled)) \(type(of: s)) sf=\(pdfView!.minScaleFactor)..\(pdfView!.maxScaleFactor)@\(pdfView!.scaleFactor)")
         }
-        if Probe.has("AutoScales") {
-            fit = Double(pdfView?.scaleFactorForSizeToFit ?? 1)
-            return
-        }
+        if Probe.has("Plain") { return }
         guard let pdfView, pdfView.document != nil, pdfView.bounds.width > 0 else { return }
         let newFit = Double(pdfView.scaleFactorForSizeToFit)
         guard newFit > 0 else { return }
@@ -177,6 +216,7 @@ struct ZoomButtons: View {
 /// several levels in a row.
 struct ZoomMenu: View {
     @ObservedObject var zoom: ReaderZoom
+    @ObservedObject var probe = Probe.shared
 
     var body: some View {
         Menu {
@@ -187,6 +227,6 @@ struct ZoomMenu: View {
                 .monospacedDigit()
         }
         .accessibilityLabel("Zoom")
-        .accessibilityValue("\(zoom.percent)% ||\(Probe.shared.log.suffix(40).joined(separator: " "))")
+        .accessibilityValue("\(zoom.percent)% ||\(Probe.shared.log.suffix(60).joined(separator: " "))")
     }
 }

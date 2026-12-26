@@ -47,7 +47,7 @@ struct PDFReaderView: UIViewRepresentable {
     func makeUIView(context: Context) -> ReaderContainerView {
         let container = ReaderContainerView(undoManager: session.undoManager)
         let pdfView = container.pdfView
-        pdfView.pageOverlayViewProvider = session.overlayProvider
+        if !Probe.has("NoOverlay") { pdfView.pageOverlayViewProvider = session.overlayProvider }
         pdfView.displayMode = .singlePageContinuous
         pdfView.displayDirection = .vertical
         pdfView.pageShadowsEnabled = true
@@ -73,7 +73,7 @@ struct PDFReaderView: UIViewRepresentable {
         let guardGesture = WritingTouchGuard()
         guardGesture.isWriting = { [weak session] in session?.tool.drawsInk ?? false }
         guardGesture.scrollingFingers = { [weak session] in session?.scrollingFingers ?? 1 }
-        if !Probe.has("NoGuard") { pdfView.addGestureRecognizer(guardGesture) }
+        if !Probe.has("Plain") { pdfView.addGestureRecognizer(guardGesture) }
 
         let pencil = UIPencilInteraction()
         pencil.delegate = context.coordinator

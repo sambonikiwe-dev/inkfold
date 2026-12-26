@@ -58,27 +58,23 @@ final class InkfoldUITests: XCTestCase {
 
     func testProbe() {
         var report: [String] = []
-        for arguments in [[], ["-probeNoGuard"], ["-probeAutoScales"], ["-probeNoMarkup"]] {
+        for arguments in [[], ["-probeNoOverlay"], ["-probePlain"], ["-probePlain", "-probeNoOverlay"]] {
             let app = openSample(extraArguments: arguments)
-            sleep(1)
-            if arguments.isEmpty {
-                report.append("scrolls: " + app.scrollViews.allElementsBoundByIndex.map { "\($0.frame) \($0.identifier)" }.joined(separator: " ; "))
+            sleep(2)
+            let target = app.scrollViews.element(boundBy: app.scrollViews.count - 1)
+            for scale in [2.0, 0.6, 1.5] {
+                target.pinch(withScale: scale, velocity: scale > 1 ? 1 : -1)
+                sleep(2)
             }
-            for name in ["Pen", "Lasso", "Select text"] {
-                press(app.buttons[name])
-                for element in ["window", "scroll"] {
-                    let target = element == "window" ? app.windows.firstMatch : app.scrollViews.element(boundBy: app.scrollViews.count - 1)
-                    target.pinch(withScale: 2, velocity: 2)
-                    sleep(1)
-                    report.append("\(arguments) \(name) \(element) in: \(app.buttons["Zoom"].value ?? "")")
-                    target.pinch(withScale: 0.5, velocity: -2)
-                    sleep(1)
-                    report.append("\(arguments) \(name) \(element) out: \(app.buttons["Zoom"].value ?? "")")
-                }
+            let log = ((app.buttons["Zoom"].value as? String) ?? "").components(separatedBy: " ")
+            var chunk = ""
+            for item in log {
+                if chunk.count + item.count > 3500 { report.append("\(arguments) \(chunk)"); chunk = "" }
+                chunk += item + " "
             }
+            report.append("\(arguments) \(chunk)")
             app.terminate()
         }
-        for (i, line) in report.enumerated() { XCTContext.runActivity(named: "r\(i)") { _ in } ; print("PROBE", line) }
         continueAfterFailure = true
         for line in report { XCTFail("PROBE " + line) }
     }
