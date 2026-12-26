@@ -504,7 +504,12 @@ final class DocumentSession: ObservableObject, Identifiable {
         guard !query.isEmpty else { return [] }
         let matches = engine.document.findString(query, withOptions: [.caseInsensitive, .diacriticInsensitive])
         var places: Set<String> = []
-        let shown = Array(matches.lazy.filter { self.onlyShown($0) != nil && places.insert(self.shownText.place(of: $0)).inserted }.prefix(300))
+        var shown: [PDFSelection] = []
+        for match in matches where shown.count < 300 && onlyShown(match) != nil {
+            if places.insert(shownText.place(of: match)).inserted {
+                shown.append(match)
+            }
+        }
         return shown.compactMap { selection in
             guard let page = selection.pages.first else { return nil }
             let context = (selection.copy() as? PDFSelection) ?? selection
