@@ -66,8 +66,13 @@ final class ThemesPageTests: XCTestCase {
         let page = try XCTUnwrap(engine.document.page(at: 0))
         let bounds = CGRect(x: 70, y: 792 - 146, width: 300, height: 46)
         let annotation = PDFAnnotation(bounds: bounds, forType: .highlight, withProperties: nil)
-        annotation.quadrilateralPoints = [(0.0, 24.0), (0.0, 0.0)].flatMap { x, y in
-            [CGPoint(x: x, y: y + 22), CGPoint(x: x + 300, y: y + 22), CGPoint(x: x, y: y), CGPoint(x: x + 300, y: y)].map(NSValue.init(cgPoint:))
+        let rows: [CGFloat] = [24, 0]
+        annotation.quadrilateralPoints = rows.flatMap { y -> [NSValue] in
+            let corners: [CGPoint] = [
+                CGPoint(x: 0, y: y + 22), CGPoint(x: 300, y: y + 22),
+                CGPoint(x: 0, y: y), CGPoint(x: 300, y: y)
+            ]
+            return corners.map { NSValue(cgPoint: $0) }
         }
         page.addAnnotation(annotation)
         XCTAssertEqual(HighlightReader.highlights(in: engine.document).map(\.text), ["Hybrid work changes ties between colleagues who"])
