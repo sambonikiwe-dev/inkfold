@@ -1,0 +1,37 @@
+name: PR description
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: pr-description-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  remove-claude-footer:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PULL: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Take the Claude Code footer off the description
+        run: |
+          gh api "$PULL" --jq '.body // ""' > "$RUNNER_TEMP/body.md"
+          status=0
+          python3 .github/scripts/strip_claude_footer.py "$RUNNER_TEMP/body.md" "$RUNNER_TEMP/clean.md" || status=$?
+          if [ "$status" -eq 3 ]; then
+            echo "No footer to remove."
+            exit 0
+          fi
+          [ "$status" -eq 0 ] || exit "$status"
+          gh api -X PATCH "$PULL" -F body=@"$RUNNER_TEMP/clean.md" --silent
+          echo "Footer removed."
