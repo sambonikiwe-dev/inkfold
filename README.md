@@ -23,7 +23,7 @@ Inkfold is an iPad-first app for checking and annotating PDF notes with Apple Pe
 **Phase 2, comfort**
 
 - **Notes and highlights:** a list of every highlight, note and handwriting stroke by page, with a tap to jump there and a Markdown summary to share.
-- **Tidy handwriting:** pick Tidy in the lasso and circle a line of writing. Its letters sit more evenly at the angle you wrote them, and drawings, arrows and underlines stay as they are.
+- **Tidy handwriting:** pick Tidy in the lasso and circle a line of writing. Its letters sit more evenly at the angle you wrote them, and drawings, arrows and underlines stay as they are. Turn on Tidy as I write in the pen's options and it happens by itself when you pause.
 - **Flattened copy:** export a copy with the markup burned in, for people whose PDF reader hides annotations.
 - **Saved templates:** save any page as a template and insert it later.
 - **Side by side:** open two PDFs in two windows with Split View or Stage Manager.

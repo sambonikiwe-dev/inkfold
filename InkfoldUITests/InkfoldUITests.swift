@@ -202,9 +202,36 @@ final class InkfoldUITests: XCTestCase {
         let app = openSample()
         press(app.buttons["Lasso"])
         press(app.buttons["Tidy"])
-        if !app.staticTexts["Circle a line of writing to tidy it"].waitForExistence(timeout: 10) {
+        if !app.staticTexts["Circle writing to tidy it. To write, pick the pen"].waitForExistence(timeout: 10) {
             XCTFail("The tidy hint didn't appear. Screen:\n\(app.debugDescription)")
         }
+    }
+
+    /// A straight drag can't circle anything, but the message shows that a drag on
+    /// the page reaches the tidy lasso.
+    func testDraggingWithTheTidyLassoReachesThePage() {
+        let app = openSample(extraArguments: ["-allowsFingerDrawing", "YES"])
+        press(app.buttons["Lasso"])
+        press(app.buttons["Tidy"])
+        let window = app.windows.firstMatch
+        let answer = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Nothing to tidy there'")).firstMatch
+        var answered = false
+        for attempt in 0..<3 where !answered {
+            let y = 0.4 + Double(attempt) * 0.1
+            let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: y))
+            let end = window.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: y + 0.05))
+            start.press(forDuration: 0.1, thenDragTo: end)
+            answered = answer.waitForExistence(timeout: 5)
+        }
+        XCTAssertTrue(answered, "The tidy lasso didn't answer a drag. Screen:\n\(app.debugDescription)")
+    }
+
+    func testThePenOffersTidyAsIWriteTurnedOff() {
+        let app = openSample()
+        press(app.buttons["Pen colour and thickness"])
+        let toggle = app.switches["Tidy as I write"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10), "The pen's options don't offer Tidy as I write. Screen:\n\(app.debugDescription)")
+        XCTAssertEqual(toggle.value as? String, "0")
     }
 
     func testPencilSettingsOpenFromTheMoreMenu() {

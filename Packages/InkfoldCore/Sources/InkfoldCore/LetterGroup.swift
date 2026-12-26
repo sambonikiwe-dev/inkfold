@@ -65,7 +65,7 @@ final class LetterGroup {
     private static func belongTogether(_ a: InkPiece, _ b: InkPiece, size: Double) -> Bool {
         let overlap = min(a.span.maxX, b.span.maxX) - max(a.span.minX, b.span.minX)
         if overlap > 0 && overlap > 0.5 * min(a.span.width, b.span.width) { return true }
-        return overlap > -0.14 * size && a.distance(to: b) < 0.14 * size
+        return overlap > -0.14 * size && a.distance(to: b, within: 0.14 * size) < 0.14 * size
     }
 
     /// A dash or arrow drawn within the line. It stays where it is.
@@ -131,8 +131,9 @@ final class LetterGroup {
     }
 
     /// Evens out the gaps between letters and between words, keeping the start
-    /// and, where there are several words, the end of the run in place.
-    static func space(_ groups: [LetterGroup], letterHeight height: Double) {
+    /// and, where there are several words, the end of the run in place. While
+    /// someone is still writing, `keepsEnd` holds the end for a single word too.
+    static func space(_ groups: [LetterGroup], letterHeight height: Double, keepsEnd: Bool) {
         guard groups.count > 1, let first = groups.first, let last = groups.last else { return }
         let gaps = zip(groups, groups.dropFirst()).map { $1.minX - $0.maxX }
         let limit = wordGapLimit(gaps, letterHeight: height)
@@ -144,9 +145,11 @@ final class LetterGroup {
                 ? gap + InkMath.clamp(0.5 * (letterGap - gap), -0.25 * height, 0.25 * height)
                 : gap + InkMath.clamp(0.6 * (wordGap - gap), -1.5 * height, 1.5 * height)
         }
-        if !wordGaps.isEmpty {
-            let widths = groups.reduce(0.0) { $0 + $1.newWidth }
-            let spare = last.maxX - first.minX - widths - newGaps.reduce(0, +)
+        let widths = groups.reduce(0.0) { $0 + $1.newWidth }
+        let spare = last.maxX - first.minX - widths - newGaps.reduce(0, +)
+        if wordGaps.isEmpty && keepsEnd {
+            newGaps = newGaps.map { $0 + spare / Double(gaps.count) }
+        } else if !wordGaps.isEmpty {
             let share = InkMath.clamp(spare / Double(wordGaps.count), -0.4 * wordGap, 0.4 * wordGap)
             for index in gaps.indices where gaps[index] > limit {
                 newGaps[index] += share

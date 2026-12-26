@@ -15,8 +15,9 @@ public enum HandwritingTidy {
     }
 
     /// Tidies `strokes`, given in the order they were written, in a space where
-    /// y runs down.
-    public static func tidy(_ strokes: [[CGPoint]]) -> Result {
+    /// y runs down. With `moving` only those strokes may change: the rest guide
+    /// the line they sit on and stay exactly where they are.
+    public static func tidy(_ strokes: [[CGPoint]], moving: Set<Int>? = nil) -> Result {
         let all = strokes.enumerated().compactMap { index, points -> InkPiece? in
             points.isEmpty ? nil : InkPiece(index: index, points: points)
         }
@@ -37,10 +38,15 @@ public enum HandwritingTidy {
         adopt(writing.filter { !rules.contains($0.index) }, into: lines)
 
         var result: [Int: [CGPoint]] = [:]
+        var angles: [Double] = []
         for line in lines {
-            tidy(line, into: &result)
+            let before = result.count
+            tidy(line, moving: moving, into: &result)
+            if result.count > before {
+                angles.append(line.angle)
+            }
         }
-        return Result(strokes: result, lineAngles: lines.map(\.angle))
+        return Result(strokes: result, lineAngles: angles)
     }
 
     /// Large drawings throw off the first guess at the letter size, so the search
@@ -56,7 +62,7 @@ public enum HandwritingTidy {
     /// The lines of a block that are clearly writing. A line too short to show its
     /// own angle takes the angle of the nearest long one, or is left alone.
     private static func readable(_ block: [WritingLine], rules: inout Set<Int>) -> [WritingLine] {
-        var candidates: [WritingLine] = []
+        var candidates: [(line: WritingLine, rules: Set<Int>)] = []
         for line in block {
             line.settle()
             let found = Set(line.rules().map(\.index))
@@ -66,56 +72,86 @@ public enum HandwritingTidy {
                 line.settle()
             }
             if line.looksLikeWriting {
-                rules.formUnion(found)
-                candidates.append(line)
+                candidates.append((line, found))
             }
         }
-        let long = candidates.filter { $0.width >= 6 * $0.letterHeight }
-        return candidates.filter { line in
-            if line.width >= 6 * line.letterHeight { return true }
-            let start = line.pieces[0].centre
-            let guide = long.min {
-                InkMath.distance($0.pieces[0].centre, start) < InkMath.distance($1.pieces[0].centre, start)
-            }
-            guard let guide else { return line.width >= 4 * line.letterHeight }
-            line.settle(at: guide.angle)
-            return line.looksLikeWriting
+        let long = candidates.map(\.line).filter { $0.width >= 6 * $0.letterHeight }
+        var kept: [WritingLine] = []
+        for (line, found) in candidates where isReadable(line, besides: long) {
+            kept.append(line)
+            rules.formUnion(found)
         }
+        return kept
+    }
+
+    private static func isReadable(_ line: WritingLine, besides long: [WritingLine]) -> Bool {
+        if line.width >= 6 * line.letterHeight { return true }
+        let start = line.pieces[0].centre
+        let closest = long.min {
+            InkMath.distance($0.pieces[0].centre, start) < InkMath.distance($1.pieces[0].centre, start)
+        }
+        guard let guide = closest else { return line.width >= 4 * line.letterHeight }
+        line.settle(at: guide.angle)
+        return line.looksLikeWriting
     }
 
     /// Adds letters left over beside a line they fit, then loose dots near a letter,
-    /// so no word is half tidied.
+    /// so no word is half tidied. It repeats while lines grow, because a word's
+    /// first letter often reaches the line only through the letter after it.
     private static func adopt(_ pieces: [InkPiece], into lines: [WritingLine]) {
-        var placed = Set(lines.flatMap { $0.pieces.map(\.index) })
+        let placed = Set(lines.flatMap { $0.pieces.map(\.index) })
+        let loose = pieces.filter { !placed.contains($0.index) }
         var grown: [WritingLine] = []
-        let isTiny = { (piece: InkPiece) in piece.reach <= 0.45 * piece.localSize }
-        for piece in pieces.filter({ !isTiny($0) }) + pieces.filter(isTiny) where !placed.contains(piece.index) {
-            var host: WritingLine?
-            var nearest = Double.infinity
-            for line in lines where piece.reach < 2.6 * line.size {
-                piece.turn(to: line.angle)
-                let height = line.middle(at: piece.span.midX)
-                let margin = 0.2 * line.size
-                let isOnLine = piece.span.minY - margin <= height && height <= piece.span.maxY + margin
-                guard isOnLine || isTiny(piece) else { continue }
-                let distance = line.pieces.reduce(Double.infinity) { min($0, piece.distance(to: $1)) }
-                if distance < (isTiny(piece) ? 1.6 : 3) * line.size && distance < nearest {
-                    nearest = distance
-                    host = line
-                }
-            }
-            if let host {
-                host.pieces.append(piece)
-                placed.insert(piece.index)
-                if !grown.contains(where: { $0 === host }) {
-                    grown.append(host)
+        for areTiny in [false, true] {
+            var waiting = loose.filter { isTiny($0) == areTiny }
+            var count = Int.max
+            while !waiting.isEmpty, waiting.count < count {
+                count = waiting.count
+                waiting.removeAll { piece in
+                    guard let host = nearestLine(for: piece, among: lines) else { return false }
+                    host.pieces.append(piece)
+                    if !grown.contains(where: { $0 === host }) {
+                        grown.append(host)
+                    }
+                    return true
                 }
             }
         }
         grown.forEach { $0.settle(at: $0.angle) }
     }
 
-    private static func tidy(_ line: WritingLine, into result: inout [Int: [CGPoint]]) {
+    private static func isTiny(_ piece: InkPiece) -> Bool {
+        piece.reach <= 0.45 * piece.localSize
+    }
+
+    /// The nearest line a stroke belongs to. One off the middle of the line, like
+    /// the bar of a t, has to touch a letter already there.
+    private static func nearestLine(for piece: InkPiece, among lines: [WritingLine]) -> WritingLine? {
+        var host: WritingLine?
+        var nearest = Double.infinity
+        for line in lines where piece.reach < 2.6 * line.size {
+            piece.turn(to: line.angle)
+            let height = line.middle(at: piece.span.midX)
+            let margin = 0.2 * line.size
+            let isOnLine = piece.span.minY - margin <= height && height <= piece.span.maxY + margin
+            var limit = isOnLine ? 3 * line.size : 0.3 * line.size
+            if isTiny(piece) {
+                limit = 1.6 * line.size
+            } else if !isOnLine && piece.reach > line.size {
+                continue
+            }
+            let distance = line.pieces.reduce(Double.infinity) { min($0, piece.distance(to: $1, within: limit)) }
+            if distance < limit && distance < nearest {
+                nearest = distance
+                host = line
+            }
+        }
+        return host
+    }
+
+    /// Letters that must stay put split the line into runs, like an arrow does.
+    private static func tidy(_ line: WritingLine, moving: Set<Int>?, into result: inout [Int: [CGPoint]]) {
+        if let moving, !line.pieces.contains(where: { moving.contains($0.index) }) { return }
         let height = line.letterHeight
         let groups = LetterGroup.groups(in: line)
         let tall = line.tops.filter { $0 < line.topline - 0.5 * height }
@@ -127,14 +163,15 @@ public enum HandwritingTidy {
 
         var runs: [[LetterGroup]] = [[]]
         for group in groups {
-            if group.isArrow(letterHeight: height) {
+            let isFixed = moving.map { allowed in group.pieces.contains { !allowed.contains($0.index) } } ?? false
+            if isFixed || group.isArrow(letterHeight: height) {
                 runs.append([])
             } else {
                 runs[runs.count - 1].append(group)
             }
         }
         for run in runs {
-            LetterGroup.space(run, letterHeight: height)
+            LetterGroup.space(run, letterHeight: height, keepsEnd: moving != nil)
             for group in run {
                 for piece in group.pieces {
                     let smoothed = StrokeSmoother.smooth(piece.points, reach: 0.11 * line.size)
