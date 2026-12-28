@@ -20,7 +20,7 @@ final class PenFontTests: XCTestCase {
     }
 
     private func clearSettings() {
-        ["tidiesAsYouWrite", "writesInPenFont", "penFont"].forEach(UserDefaults.standard.removeObject)
+        ["tidiesAsYouWrite", "writesInPenFont", "penFont", "changesWordByWord"].forEach(UserDefaults.standard.removeObject)
     }
 
     private func openSession() throws -> (DocumentSession, PDFPage) {

@@ -23,8 +23,9 @@ Inkfold is an iPad-first app for checking and annotating PDF notes with Apple Pe
 **Phase 2, comfort**
 
 - **Notes and highlights:** a list of every highlight, note and handwriting stroke by page, with a tap to jump there and a Markdown summary to share.
-- **Tidy handwriting:** pick Tidy in the lasso and circle a line of writing. Its letters sit more evenly at the angle you wrote them, and drawings, arrows and underlines stay as they are. Turn on Tidy as I write in the pen's options and it happens by itself when you pause.
-- **Write in a font:** turn it on in the pen's options and pick Playwrite New Zealand or Bad Script. When you pause, the words you just wrote are read on the iPad and written again in that font, in the pen's colour, with a ballpoint look. One Undo brings your own writing back. Drawings, sums, single letters and anything Inkfold can't read with confidence stay as you wrote them. With Tidy as I write on too, those are tidied instead. The new letters are ordinary ink, so the eraser, lasso and saving work on them as usual.
+- **Tidy handwriting:** pick Tidy in the lasso and circle a line of writing. Its letters sit more evenly at the angle you wrote them, and drawings, arrows and underlines stay as they are. Turn on Tidy as I write in the pen's options and it happens by itself.
+- **Write in a font:** turn it on in the pen's options and pick Playwrite New Zealand or Bad Script. The words you just wrote are read on the iPad and written again in that font, in the pen's colour, with a ballpoint look. One Undo brings your own writing back. Drawings, sums, single letters and anything Inkfold can't read with confidence stay as you wrote them. With Tidy as I write on too, those are tidied instead. The new letters are ordinary ink, so the eraser, lasso and saving work on them as usual.
+- **Word by word:** with either of those on, the pen's options also let you choose when your writing changes: when you pause for a second, or word by word. Word by word, each word changes once you start the next one, and the last one when the pen rests. One Undo then brings back one word. Numbers and lone letters wait for the word after them, and a word you add to later, like a dot on an i, is read again as a whole. Tidying needs a few letters to see the angle, so the first short words on a line are tidied together with the next.
 - **Flattened copy:** export a copy with the markup burned in, for people whose PDF reader hides annotations.
 - **Saved templates:** save any page as a template and insert it later.
 - **Side by side:** open two PDFs in two windows with Split View or Stage Manager.
@@ -79,6 +80,7 @@ Packages/InkfoldCore/             platform-free maths with unit tests
   SplitPlanner                    where each half goes when a page is split
   AddedSpace                      lines added inside a page, and how to take them out again
   PaperTemplate                   lined, grid, dotted and Cornell ruling
+  WrittenWords                    where one word ends and the next begins
   WritingRun, PenInk              where new writing sits, and the pen look of font letters
   StrokeGeometry, ToolPalette, LibraryIndex
 ```

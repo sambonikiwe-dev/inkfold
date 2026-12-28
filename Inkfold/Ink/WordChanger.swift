@@ -1,0 +1,391 @@
+import InkfoldCore
+import PDFKit
+import PencilKit
+
+/// Changes handwriting a word at a time, once the pen has moved on to the next one
+/// or rests. Words are worked out while the pen keeps writing and put on the page
+/// only between strokes, so nothing being written is lost.
+final class WordChanger {
+    private enum State {
+        case writing
+        case ready
+        case held
+        case settled
+    }
+
+    /// A word as it was written, and what was made of it.
+    private struct Word {
+        var ink: [PKStroke]
+        let continuesLine: Bool
+        var state = State.writing
+        var isLast = false
+        var letters: Set<Date> = []
+        var late: Set<Date> = []
+        var text: String?
+        var version = 0
+    }
+
+    /// What a word turned into, waiting for the pen to lift.
+    private struct Change {
+        let word: Int
+        let version: Int
+        let round: Int
+        let structure: Int
+        let written: PenFontWriter.Outcome?
+        let tidied: [PKStroke]
+    }
+
+
+    weak var session: DocumentSession?
+    var rest: TimeInterval = 0.7
+    var read: ([PKStroke], Double, Double) async -> [ReadWord] = HandwritingReader.read
+    private weak var page: PDFPage?
+    private var places = WrittenWords()
+    private var words: [Word] = []
+    private var seen: Set<Date> = []
+    private var arriving: Set<Date> = []
+    private var isReaderAwake = false
+    private var untidied: Set<Date> = []
+    private var change: Change?
+    private var isWorking = false
+    private var round = 0
+    private var isPenDown = false
+    private var isStrokeDue = false
+    private var liftedAt = Date.distantPast
+    private var touchedSince: Date?
+    private var restTimer: DispatchWorkItem?
+
+    func penDown() {
+        isPenDown = true
+        isStrokeDue = true
+        restTimer?.cancel()
+    }
+
+    func penUp() {
+        isPenDown = false
+        liftedAt = Date()
+        waitForRest()
+        putDownSoon(after: isStrokeDue ? Self.deliveryTime + 0.05 : 0.01)
+    }
+
+    func reset() {
+        restTimer?.cancel()
+        page = nil
+        places.startOver()
+        words = []
+        untidied = []
+        change = nil
+        isWorking = false
+        round += 1
+    }
+
+    /// Takes strokes the canvas has just handed over. They reach the page's ink a
+    /// moment later, so work on them starts after that.
+    func strokesAdded(_ strokes: [PKStroke], on page: PDFPage) {
+        isStrokeDue = false
+        arriving = Set(strokes.map(\.path.creationDate))
+        if page !== self.page {
+            reset()
+            self.page = page
+        }
+        for stroke in strokes where InkTidy.canRewrite(stroke) && seen.insert(stroke.path.creationDate).inserted {
+            place(stroke, on: page)
+        }
+        waitForRest()
+        DispatchQueue.main.async { [weak self] in
+            self?.arriving = []
+            self?.wakeReader(with: strokes)
+            self?.work()
+            self?.putDownSoon(after: 0.01)
+        }
+    }
+
+    /// The first reading after the app opens is slow, so it's spent on the first
+    /// stroke, before a word is finished.
+    private func wakeReader(with strokes: [PKStroke]) {
+        guard !isReaderAwake, let session, session.activePenFont != nil else { return }
+        isReaderAwake = true
+        let read = self.read
+        Task.detached(priority: .utility) { _ = await read(strokes, 0, 20) }
+    }
+
+    private func place(_ stroke: PKStroke, on page: PDFPage) {
+        let date = stroke.path.creationDate
+        let points = PenFontWriter.finePoints(of: stroke)
+        guard !points.isEmpty else { return }
+        switch places.add(points) {
+        case let .startsWord(continuesLine):
+            startWord(with: stroke, continuesLine: continuesLine)
+        case .joinsLast:
+            let last = words.count - 1
+            guard isUntouched(words[last], on: page) else {
+                places.startWordWithLastStroke()
+                startWord(with: stroke, continuesLine: true)
+                return
+            }
+            add(stroke, to: last)
+            words[last].state = .writing
+        case let .marks(word):
+            guard isUntouched(words[word], on: page) else { return }
+            add(stroke, to: word)
+            words[word].state = .ready
+        }
+        untidied.insert(date)
+    }
+
+    private func startWord(with stroke: PKStroke, continuesLine: Bool) {
+        if let last = words.indices.last, words[last].state == .writing {
+            words[last].state = .ready
+        }
+        words.append(Word(ink: [stroke], continuesLine: continuesLine))
+        untidied.insert(stroke.path.creationDate)
+    }
+
+    private func add(_ stroke: PKStroke, to word: Int) {
+        words[word].ink.append(stroke)
+        words[word].late.insert(stroke.path.creationDate)
+        words[word].isLast = false
+        words[word].version += 1
+    }
+
+    /// Whether a word is still on the page the way it was left here, not undone,
+    /// moved or erased since.
+    private func isUntouched(_ word: Word, on page: PDFPage) -> Bool {
+        guard let session else { return false }
+        let strokes = session.ink.lift(page).strokes
+        if !word.letters.isEmpty {
+            return word.letters.isSubset(of: strokes.map(\.path.creationDate))
+        }
+        let ink = Self.byDate(strokes)
+        return word.ink.contains { stroke in
+            arriving.contains(stroke.path.creationDate) || Self.isSame(ink[stroke.path.creationDate], stroke)
+        }
+    }
+
+    private static func byDate(_ strokes: [PKStroke]) -> [Date: PKStroke] {
+        Dictionary(strokes.map { ($0.path.creationDate, $0) }, uniquingKeysWith: { $1 })
+    }
+
+    private static func isSame(_ a: PKStroke?, _ b: PKStroke) -> Bool {
+        guard let a else { return false }
+        let before = a.renderBounds
+        let after = b.renderBounds
+        return a.path.count == b.path.count && a.mask == nil && b.mask == nil && a.ink.color == b.ink.color
+            && abs(before.minX - after.minX) + abs(before.minY - after.minY) < 0.1
+            && abs(before.maxX - after.maxX) + abs(before.maxY - after.maxY) < 0.1
+    }
+
+    private func waitForRest() {
+        restTimer?.cancel()
+        guard !isPenDown, words.contains(where: { $0.state == .writing || $0.state == .held }) else { return }
+        let timer = DispatchWorkItem { [weak self] in self?.penRested() }
+        restTimer = timer
+        DispatchQueue.main.asyncAfter(deadline: .now() + rest, execute: timer)
+    }
+
+    private func penRested() {
+        for index in words.indices where words[index].state == .writing || words[index].state == .held {
+            words[index].isLast = true
+            words[index].state = .ready
+        }
+        work()
+    }
+
+    /// The text of the next word on the line once it has been read, empty when the
+    /// line ends here, or nil while that isn't known yet.
+    private func textAfter(_ index: Int) -> String? {
+        guard index + 1 < words.count else { return words[index].isLast ? "" : nil }
+        guard words[index + 1].continuesLine else { return "" }
+        return words[index + 1].text ?? (words[index].isLast ? "" : nil)
+    }
+
+    private func wordsBefore(_ index: Int) -> [Int] {
+        var result: [Int] = []
+        var current = index
+        while current > 0, words[current].continuesLine {
+            current -= 1
+            result.insert(current, at: 0)
+        }
+        return result
+    }
+
+    /// Starts on the next word that is ready, one at a time and away from the main
+    /// thread. The word before it helps to read it, but takes time, so it's left out
+    /// when words are piling up.
+    private func work() {
+        guard !isWorking, change == nil, let session, let page else { return }
+        guard let index = words.indices.first(where: { index in
+            words[index].state == .ready || words[index].state == .held && textAfter(index) != nil
+        }) else { return }
+        let drawing = session.ink.lift(page)
+        let live = Self.byDate(drawing.strokes)
+        if words[index].letters.isEmpty {
+            words[index].ink = words[index].ink.filter { Self.isSame(live[$0.path.creationDate], $0) }
+        }
+        guard !words[index].ink.isEmpty, isUntouched(words[index], on: page) else {
+            leave(index)
+            return work()
+        }
+
+        let earlier = wordsBefore(index)
+        let isBehind = words.filter { $0.state == .ready }.count > 2
+        let context = earlier.suffix(isBehind ? 0 : 1).filter { isUntouched(words[$0], on: page) }
+        let scene = asWritten(drawing, words: context + [index])
+        let word = words[index]
+        let dates = Set(word.ink.map(\.path.creationDate))
+        let place = PenFontWriter.WordPlace(
+            context: Set(context.flatMap { words[$0].ink.map(\.path.creationDate) }),
+            before: earlier.compactMap { words[$0].text }.joined(separator: " "),
+            after: textAfter(index)
+        )
+        let oldest = Date(timeIntervalSinceNow: -AutoTidy.memory)
+        untidied = untidied.filter { $0 > oldest }
+        let finished = words.indices.filter { words[$0].state != .writing && words[$0].state != .held }
+        let toTidy = session.tidiesAsYouWrite
+            ? untidied.intersection(finished.flatMap { words[$0].ink.map(\.path.creationDate) })
+            : []
+        let font = session.activePenFont
+        let size = session.penFontSize
+        let area = CGRect(origin: .zero, size: page.inkfoldMapper.displaySize)
+        let structure = session.structureVersion
+        let round = self.round
+        let read = self.read
+        isWorking = true
+        Task.detached(priority: .userInitiated) { [weak self] in
+            var written: PenFontWriter.Outcome?
+            if let font {
+                written = await PenFontWriter.write(scene, writtenAt: dates, in: font, size: size, page: area, place: place, reading: read)
+            }
+            let left = toTidy.subtracting(written?.replaced.map(\.path.creationDate) ?? [])
+            let tidied = left.isEmpty || written?.isHeld == true ? [] : InkTidy.tidy(written?.drawing ?? scene, writtenAt: left).changed
+            let change = Change(word: index, version: word.version, round: round, structure: structure, written: written, tidied: tidied)
+            await self?.finished(change)
+        }
+    }
+
+    /// The page with these words back in their own writing, in the order it was
+    /// written, which is what finding lines goes by.
+    private func asWritten(_ drawing: PKDrawing, words indices: [Int]) -> PKDrawing {
+        var owner: [Date: Int] = [:]
+        for index in indices where !words[index].letters.isEmpty {
+            for date in words[index].letters.union(words[index].ink.map(\.path.creationDate)) {
+                owner[date] = index
+            }
+        }
+        var placed: Set<Int> = []
+        return PKDrawing(strokes: drawing.strokes.flatMap { stroke -> [PKStroke] in
+            guard let index = owner[stroke.path.creationDate] else { return [stroke] }
+            return placed.insert(index).inserted ? words[index].ink : []
+        })
+    }
+
+    @MainActor
+    private func finished(_ change: Change) {
+        guard change.round == round else { return }
+        isWorking = false
+        self.change = change
+        putDown()
+    }
+
+    private static let deliveryTime: TimeInterval = 0.5
+
+    /// Whether the page can be changed without disturbing a stroke. After the pen
+    /// lifts, PencilKit takes a moment to hand over what it drew. A touch that draws
+    /// nothing for a while is a resting hand, not the pen landing.
+    private func isBetweenStrokes(on page: PDFPage) -> Bool {
+        let isTouched = session?.overlayProvider.overlay(for: page)?.isTouched == true
+        touchedSince = isTouched ? touchedSince ?? Date() : nil
+        guard !isPenDown else { return false }
+        let isDelivered = !isStrokeDue || Date().timeIntervalSince(liftedAt) > Self.deliveryTime
+        return isDelivered && (touchedSince.map { Date().timeIntervalSince($0) > 0.3 } ?? true)
+    }
+
+    private func putDownSoon(after delay: TimeInterval) {
+        guard change != nil || isWorking else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.putDown() }
+    }
+
+    /// Puts a finished word on the page, unless it was added to or changed since.
+    private func putDown() {
+        guard let change, let session, let page else { return }
+        guard isBetweenStrokes(on: page) else {
+            if !isPenDown {
+                putDownSoon(after: 0.1)
+            }
+            return
+        }
+        self.change = nil
+        defer { work() }
+        guard change.structure == session.structureVersion else { return reset() }
+        let index = change.word
+        guard words[index].version == change.version else { return }
+        guard isUntouched(words[index], on: page) else { return leave(index) }
+        if change.written?.isHeld == true {
+            words[index].state = .held
+            return
+        }
+        let drawing = session.ink.lift(page)
+        let live = Self.byDate(drawing.strokes)
+        words[index].state = .settled
+        words[index].text = change.written?.text ?? ""
+        let (removed, added) = change.written.map { settle(index, as: $0, over: live) } ?? ([], [])
+        let tidied = settle(change.tidied, over: live)
+        guard !removed.isEmpty || !tidied.isEmpty else { return }
+        let place = drawing.strokes.firstIndex { removed.contains($0.path.creationDate) }
+        let strokes = drawing.strokes.enumerated().flatMap { number, stroke -> [PKStroke] in
+            let date = stroke.path.creationDate
+            let own = removed.contains(date) ? [] : [tidied[date] ?? stroke]
+            return number == place ? added + own : own
+        }
+        session.replaceDrawing(on: page, with: PKDrawing(strokes: strokes), undoingTo: drawing)
+    }
+
+    private func leave(_ index: Int) {
+        words[index].state = .settled
+        words[index].text = words[index].text ?? ""
+    }
+
+    /// Records what became of a word, and gives the strokes to take off the page and
+    /// the ones to put there. A word that was added to after it changed is read
+    /// again as a whole, and gets its own writing back if that can't be read.
+    private func settle(_ index: Int, as written: PenFontWriter.Outcome, over live: [Date: PKStroke]) -> (Set<Date>, [PKStroke]) {
+        let word = words[index]
+        let replaced = Set(written.replaced.map(\.path.creationDate))
+        words[index].late = []
+        let isNew: Bool
+        if word.letters.isEmpty {
+            isNew = !replaced.isEmpty && written.replaced.allSatisfy { Self.isSame(live[$0.path.creationDate], $0) }
+        } else if replaced.isEmpty {
+            isNew = word.late.isSubset(of: written.read)
+        } else {
+            isNew = written.text != word.text || !word.late.isDisjoint(with: replaced)
+        }
+        guard isNew else {
+            if !word.letters.isEmpty {
+                words[index].text = word.text
+                words[index].ink.removeAll { word.late.contains($0.path.creationDate) }
+            }
+            return ([], [])
+        }
+        let back = word.ink.filter { !replaced.contains($0.path.creationDate) && live[$0.path.creationDate] == nil }
+        words[index].letters = Set(written.added.map(\.path.creationDate))
+        untidied.subtract(replaced)
+        session?.penFontSize = written.size ?? session?.penFontSize
+        return (word.letters.union(replaced), written.added + back)
+    }
+
+    /// Records the tidied strokes that still fit the page, by when they were written.
+    private func settle(_ tidied: [PKStroke], over live: [Date: PKStroke]) -> [Date: PKStroke] {
+        guard !tidied.isEmpty else { return [:] }
+        let known = Self.byDate(words.filter(\.letters.isEmpty).flatMap(\.ink))
+        let fitting = Self.byDate(tidied.filter { stroke in
+            let date = stroke.path.creationDate
+            return untidied.contains(date) && (known[date].map { Self.isSame(live[date], $0) } ?? false)
+        })
+        untidied.subtract(fitting.keys)
+        for word in words.indices where words[word].letters.isEmpty {
+            words[word].ink = words[word].ink.map { fitting[$0.path.creationDate] ?? $0 }
+        }
+        return fitting
+    }
+}
