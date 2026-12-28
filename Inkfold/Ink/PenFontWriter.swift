@@ -90,14 +90,14 @@ enum PenFontWriter {
         let widths = originals.map { stroke in
             StrokeGeometry.averageWidth(stroke.path.map { Double($0.size.width) }) * Double(hypot(stroke.transform.a, stroke.transform.b))
         }.sorted()
-        return min(max(penShare * PenInk.width(drawnAt: widths[widths.count / 2]), 0.07 * letterHeight), 0.22 * letterHeight)
+        return min(max(penShare * PenLineWidth.drawn(atSize: widths[widths.count / 2]), 0.07 * letterHeight), 0.22 * letterHeight)
     }
 
     static func strokes(along paths: [[CGPoint]], colour: UIColor, width: Double) -> [PKStroke] {
         let start = Date()
         return paths.enumerated().map { index, path in
             let points = PenInk.points(along: path, width: width, seed: UInt64(index)).enumerated().map { step, point in
-                let size = PenInk.size(drawing: point.width)
+                let size = PenLineWidth.size(drawing: point.width)
                 return PKStrokePoint(
                     location: point.location,
                     timeOffset: TimeInterval(step) * 0.005,

@@ -25,10 +25,7 @@ enum InkConverter {
         guard !points.isEmpty else { return nil }
         let scale = Double(hypot(toPDF.a, toPDF.b))
         let isFontLetter = stroke.ink.inkType == PenFontWriter.inkType
-        let width = StrokeGeometry.averageWidth(samples.map { point in
-            let size = Double(point.size.width)
-            return (isFontLetter ? PenInk.width(drawnAt: size) : size) * scale
-        })
+        let width = lineWidth(of: samples, ink: stroke.ink.inkType) * scale
         let bounds = StrokeGeometry.annotationBounds(for: points, lineWidth: width)
         let local = StrokeGeometry.relative(points, to: bounds.origin)
         let path = UIBezierPath()
@@ -58,6 +55,12 @@ enum InkConverter {
         return annotation
     }
 
+    /// The width of the line a stroke shows, so other apps draw it no thicker.
+    private static func lineWidth(of samples: [PKStrokePoint], ink: PKInk.InkType) -> Double {
+        let size = StrokeGeometry.averageWidth(samples.map { Double($0.size.width) })
+        return ink == .marker ? size : max(PenLineWidth.drawn(atSize: size), PenLineWidth.thinnest)
+    }
+
     static func isInkfoldInk(_ annotation: PDFAnnotation) -> Bool {
         annotation.type == "Ink" && annotation.userName == InkKeys.author
     }
@@ -76,18 +79,14 @@ enum InkConverter {
         return rebuiltStrokes(from: annotation, toDisplay: toDisplay)
     }
 
-    /// Lines saved thinner than this give the width drawn, not PencilKit's point
-    /// size, which would draw next to nothing.
-    private static let thinnestPointSize: CGFloat = 2.3
-
     private static func rebuiltStrokes(from annotation: PDFAnnotation, toDisplay: CGAffineTransform) -> [PKStroke] {
         let width = max(annotation.border?.lineWidth ?? 2, 0.5)
         var alpha: CGFloat = 1
         annotation.color.getRed(nil, green: nil, blue: nil, alpha: &alpha)
+        let isMarker = alpha < 0.9
         let isFontLetter = annotation.value(forAnnotationKey: InkKeys.fontLetter) != nil
-        let isDrawnWidth = isFontLetter || alpha >= 0.9 && width < thinnestPointSize
-        let size = isDrawnWidth ? CGFloat(PenInk.size(drawing: Double(width))) : width
-        let type: PKInk.InkType = alpha < 0.9 ? .marker : isFontLetter ? PenFontWriter.inkType : .pen
+        let size = isMarker ? width : CGFloat(PenLineWidth.size(drawing: Double(width)))
+        let type: PKInk.InkType = isMarker ? .marker : isFontLetter ? PenFontWriter.inkType : .pen
         let ink = PKInk(type, color: annotation.color.withAlphaComponent(1))
         return (annotation.paths ?? []).compactMap { path in
             let points = pathPoints(path.cgPath).map { $0.applying(toDisplay) }

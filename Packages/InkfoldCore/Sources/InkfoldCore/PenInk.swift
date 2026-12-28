@@ -9,13 +9,6 @@ public enum PenInk {
         public let width: Double
     }
 
-    /// The point size that makes PencilKit's pens draw a line `width` wide.
-    /// Measured: they draw nothing at size 2, then 2 points more for each point.
-    public static func size(drawing width: Double) -> Double { 2 + width / 2 }
-
-    /// The width of the line PencilKit's pens draw for a point `size`.
-    public static func width(drawnAt size: Double) -> Double { max(2 * (size - 2), 0) }
-
     /// Points along `stroke` for a pen of `width`. The same `seed` always gives
     /// the same ink.
     public static func points(along stroke: [CGPoint], width: Double, seed: UInt64) -> [Point] {

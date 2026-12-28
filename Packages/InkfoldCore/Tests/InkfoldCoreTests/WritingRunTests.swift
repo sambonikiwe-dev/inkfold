@@ -119,7 +119,7 @@ final class WritingRunTests: XCTestCase {
         XCTAssertNotEqual(ink, PenInk.points(along: path, width: 2, seed: 10))
         XCTAssertTrue(ink.allSatisfy { $0.width > 1 && $0.width < 2.6 })
         XCTAssertGreaterThan(Set(ink.map(\.width)).count, 5)
-        XCTAssertEqual(PenInk.width(drawnAt: PenInk.size(drawing: 1.3)), 1.3, accuracy: 0.0001)
+        XCTAssertEqual(PenLineWidth.drawn(atSize: PenLineWidth.size(drawing: 1.3)), 1.3, accuracy: 0.0001)
     }
 
     func testLettersAreReadFromTheirNumbers() throws {

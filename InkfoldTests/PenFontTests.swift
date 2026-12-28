@@ -216,7 +216,7 @@ final class PenFontTests: XCTestCase {
         annotation.border = border
         let rebuilt = try XCTUnwrap(InkConverter.strokes(from: annotation, mapper: page.inkfoldMapper).first)
         XCTAssertEqual(rebuilt.ink.inkType, .pen)
-        XCTAssertEqual(PenInk.width(drawnAt: Double(rebuilt.path[0].size.width)), 1.2, accuracy: 0.05)
+        XCTAssertEqual(PenLineWidth.drawn(atSize: Double(rebuilt.path[0].size.width)), 1.2, accuracy: 0.05)
     }
 
     func testTheChoiceIsRemembered() throws {
