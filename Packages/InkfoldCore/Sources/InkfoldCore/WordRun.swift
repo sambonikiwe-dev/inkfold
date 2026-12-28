@@ -61,12 +61,16 @@ extension WritingRun {
     }
 
     /// The line holding most of a word, if it is long enough to show its angle. A
-    /// shorter one only counts when it isn't steep.
+    /// shorter one only counts when it isn't steep, and a lone word that leans a little
+    /// is taken as level.
     private static func trustedLine(of word: [InkPiece], among lines: [WritingLine], size: Double) -> WritingLine? {
         let shares = lines.map { line in word.filter { piece in line.pieces.contains { $0 === piece } }.count }
         guard let most = shares.max(), most > 0, let index = shares.firstIndex(of: most) else { return nil }
         let line = lines[index]
-        return line.width >= 6 * size || line.width >= 4 * size && abs(line.angle) < 0.6 ? line : nil
+        if line.width >= 6 * size { return line }
+        let isAlone = line.pieces.allSatisfy { piece in word.contains { $0 === piece } }
+        let isClear = abs(line.angle) < 0.6 && !(isAlone && abs(line.angle) < 0.2)
+        return line.width >= 4 * size && isClear ? line : nil
     }
 
     private static func nearestAngle(to word: [InkPiece], among lines: [WritingLine], size: Double) -> Double {

@@ -78,7 +78,8 @@ enum PenFontWriter {
                 guard let set = book.words(in: part.words.joined(separator: " ")) else { continue }
                 let run = place == nil ? part.run : part.run.fitted(to: set, xHeight: book.xHeight)
                 let nextSize = run.size(after: size)
-                guard let paths = run.setting(set, xHeight: book.xHeight, size: nextSize) else { continue }
+                let sizes = place == nil ? [nextSize] : [nextSize, 0.85 * nextSize, 0.7 * nextSize]
+                guard let paths = sizes.lazy.compactMap({ run.setting(set, xHeight: book.xHeight, size: $0) }).first else { continue }
                 size = nextSize
                 written[indices[0]] = strokes(along: paths, colour: originals[0].ink.color, width: penWidth(of: originals, letterHeight: nextSize))
                 removed.formUnion(indices)
