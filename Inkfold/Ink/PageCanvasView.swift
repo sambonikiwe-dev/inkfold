@@ -150,6 +150,9 @@ final class PageCanvasView: UIView, PKCanvasViewDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
     }
 
+    /// Whether the Pencil or a finger is on the page to draw, even if no line shows yet.
+    var isTouched: Bool { canvas.drawingGestureRecognizer.numberOfTouches > 0 }
+
     func setDrawing(_ drawing: PKDrawing) {
         isApplyingDrawing = true
         canvas.drawing = drawing
