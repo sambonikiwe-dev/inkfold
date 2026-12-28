@@ -6,6 +6,7 @@ import UIKit
 enum InkKeys {
     static let author = "Inkfold"
     static let stroke = PDFAnnotationKey(rawValue: "/InkfoldStroke")
+    static let fontLetter = PDFAnnotationKey(rawValue: "/InkfoldFontLetter")
 }
 
 /// Turns PencilKit strokes into standard PDF ink annotations and back. Each
@@ -23,7 +24,11 @@ enum InkConverter {
         let points = StrokeGeometry.simplify(samples.map { $0.location.applying(toPDF) }, minimumDistance: 0.6)
         guard !points.isEmpty else { return nil }
         let scale = Double(hypot(toPDF.a, toPDF.b))
-        let width = StrokeGeometry.averageWidth(samples.map { Double($0.size.width) * scale })
+        let isFontLetter = stroke.ink.inkType == PenFontWriter.inkType
+        let width = StrokeGeometry.averageWidth(samples.map { point in
+            let size = Double(point.size.width)
+            return (isFontLetter ? PenInk.width(drawnAt: size) : size) * scale
+        })
         let bounds = StrokeGeometry.annotationBounds(for: points, lineWidth: width)
         let local = StrokeGeometry.relative(points, to: bounds.origin)
         let path = UIBezierPath()
@@ -43,6 +48,9 @@ enum InkConverter {
         annotation.border = border
         annotation.color = stroke.ink.inkType == .marker ? stroke.ink.color.withAlphaComponent(0.35) : stroke.ink.color
         annotation.userName = InkKeys.author
+        if isFontLetter {
+            annotation.setValue("1", forAnnotationKey: InkKeys.fontLetter)
+        }
         let stored = PKDrawing(strokes: [stroke]).transformed(
             using: displayToPDF.concatenating(CGAffineTransform(translationX: -bounds.minX, y: -bounds.minY))
         )
@@ -68,11 +76,19 @@ enum InkConverter {
         return rebuiltStrokes(from: annotation, toDisplay: toDisplay)
     }
 
+    /// Lines saved thinner than this give the width drawn, not PencilKit's point
+    /// size, which would draw next to nothing.
+    private static let thinnestPointSize: CGFloat = 2.3
+
     private static func rebuiltStrokes(from annotation: PDFAnnotation, toDisplay: CGAffineTransform) -> [PKStroke] {
         let width = max(annotation.border?.lineWidth ?? 2, 0.5)
         var alpha: CGFloat = 1
         annotation.color.getRed(nil, green: nil, blue: nil, alpha: &alpha)
-        let ink = PKInk(alpha < 0.9 ? .marker : .pen, color: annotation.color.withAlphaComponent(1))
+        let isFontLetter = annotation.value(forAnnotationKey: InkKeys.fontLetter) != nil
+        let isDrawnWidth = isFontLetter || alpha >= 0.9 && width < thinnestPointSize
+        let size = isDrawnWidth ? CGFloat(PenInk.size(drawing: Double(width))) : width
+        let type: PKInk.InkType = alpha < 0.9 ? .marker : isFontLetter ? PenFontWriter.inkType : .pen
+        let ink = PKInk(type, color: annotation.color.withAlphaComponent(1))
         return (annotation.paths ?? []).compactMap { path in
             let points = pathPoints(path.cgPath).map { $0.applying(toDisplay) }
             guard !points.isEmpty else { return nil }
@@ -80,7 +96,7 @@ enum InkConverter {
                 PKStrokePoint(
                     location: location,
                     timeOffset: TimeInterval(offset) * 0.01,
-                    size: CGSize(width: width, height: width),
+                    size: CGSize(width: size, height: size),
                     opacity: 1,
                     force: 1,
                     azimuth: 0,

@@ -285,10 +285,18 @@ struct ToolStylePopover: View {
     @ObservedObject var session: DocumentSession
 
     var body: some View {
+        ViewThatFits(in: .vertical) {
+            options
+            ScrollView { options }
+        }
+        .frame(width: 300)
+    }
+
+    private var options: some View {
         let tool = session.tool
         let setting = session.palette.setting(for: tool)
         let names = ToolPalette.colourNames(for: tool)
-        VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 14) {
             Text("Colour")
                 .font(.subheadline.weight(.semibold))
             HStack(spacing: 4) {
@@ -311,6 +319,7 @@ struct ToolStylePopover: View {
             }
             .pickerStyle(.segmented)
             if tool == .pen {
+                PenFontPicker(session: session)
                 Toggle("Tidy as I write", isOn: $session.tidiesAsYouWrite)
                 Text("When you pause, new handwriting is tidied at the angle you wrote it. Undo brings your original back.")
                     .font(.footnote)
@@ -332,7 +341,6 @@ struct ToolStylePopover: View {
             }
         }
         .padding(16)
-        .frame(width: 300)
     }
 
     private func widthBinding(for tool: MarkupTool) -> Binding<Int> {
