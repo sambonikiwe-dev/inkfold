@@ -23,7 +23,7 @@ enum InkConverter {
         let points = StrokeGeometry.simplify(samples.map { $0.location.applying(toPDF) }, minimumDistance: 0.6)
         guard !points.isEmpty else { return nil }
         let scale = Double(hypot(toPDF.a, toPDF.b))
-        let width = StrokeGeometry.averageWidth(samples.map { Double($0.size.width) * scale })
+        let width = lineWidth(of: samples, ink: stroke.ink.inkType) * scale
         let bounds = StrokeGeometry.annotationBounds(for: points, lineWidth: width)
         let local = StrokeGeometry.relative(points, to: bounds.origin)
         let path = UIBezierPath()
@@ -50,6 +50,12 @@ enum InkConverter {
         return annotation
     }
 
+    /// The width of the line a stroke shows, so other apps draw it no thicker.
+    private static func lineWidth(of samples: [PKStrokePoint], ink: PKInk.InkType) -> Double {
+        let size = StrokeGeometry.averageWidth(samples.map { Double($0.size.width) })
+        return ink == .marker ? size : max(PenLineWidth.drawn(atSize: size), PenLineWidth.thinnest)
+    }
+
     static func isInkfoldInk(_ annotation: PDFAnnotation) -> Bool {
         annotation.type == "Ink" && annotation.userName == InkKeys.author
     }
@@ -72,7 +78,9 @@ enum InkConverter {
         let width = max(annotation.border?.lineWidth ?? 2, 0.5)
         var alpha: CGFloat = 1
         annotation.color.getRed(nil, green: nil, blue: nil, alpha: &alpha)
-        let ink = PKInk(alpha < 0.9 ? .marker : .pen, color: annotation.color.withAlphaComponent(1))
+        let isMarker = alpha < 0.9
+        let size = isMarker ? width : CGFloat(PenLineWidth.size(drawing: Double(width)))
+        let ink = PKInk(isMarker ? .marker : .pen, color: annotation.color.withAlphaComponent(1))
         return (annotation.paths ?? []).compactMap { path in
             let points = pathPoints(path.cgPath).map { $0.applying(toDisplay) }
             guard !points.isEmpty else { return nil }
@@ -80,7 +88,7 @@ enum InkConverter {
                 PKStrokePoint(
                     location: location,
                     timeOffset: TimeInterval(offset) * 0.01,
-                    size: CGSize(width: width, height: width),
+                    size: CGSize(width: size, height: size),
                     opacity: 1,
                     force: 1,
                     azimuth: 0,
