@@ -8,7 +8,7 @@ jobs:
       matrix:
         os: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 35
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - if: true
@@ -31,4 +31,4 @@ jobs:
           grep -A3 'Testing failed' build.log | head; grep -E "error:|warning: .*(PenFont|Handwriting|AutoTidy|InkTidy|WordChanger)|Test Case.*(failed|passed)|Executed" build.log | sort -u | head -80
           exit $code
       - if: ${{ !cancelled() }}
-        run: cat /tmp/pen/pace.txt
+        run: cat /tmp/pen/pace.txt /tmp/pen/parts.txt
