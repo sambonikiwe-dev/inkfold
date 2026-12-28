@@ -40,12 +40,12 @@ final class WordByWordTests: XCTestCase {
         session.changesWordByWord = true
         session.autoTidy.words.rest = 60
         if !words.isEmpty {
-            session.autoTidy.words.read = { strokes, _, _ in
+            session.autoTidy.words.read = { strokes, angle, _ in
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                 return words.compactMap { word in
                     let own = strokes.filter { word.dates.contains($0.path.creationDate) }
                     guard !own.isEmpty else { return nil }
-                    let bounds = PKDrawing(strokes: own).bounds
+                    let bounds = PKDrawing(strokes: own).transformed(using: CGAffineTransform(rotationAngle: -angle)).bounds
                     return ReadWord(text: word.text, start: Double(bounds.minX), end: Double(bounds.maxX), isClear: !unclear().contains(word.text))
                 }
             }

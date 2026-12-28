@@ -187,7 +187,7 @@ final class InkPiece {
     let reach: Double
     let thickness: Double
     let centre: CGPoint
-    private let bounds: InkSpan
+    let bounds: InkSpan
     var samples: [CGPoint] = []
     var localSize = 0.0
     var headingX = 0.0

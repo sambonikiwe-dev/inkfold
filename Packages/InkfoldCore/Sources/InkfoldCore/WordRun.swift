@@ -4,7 +4,7 @@ import Foundation
 extension WritingRun {
     /// The run of one word whose strokes are already known to belong together. Two or
     /// three letters say little about size and angle, so those come from the lines
-    /// nearby when there are any, and otherwise from `fitted(to:xHeight:)`.
+    /// nearby when there are any, and otherwise from `fitted(to:saying:xHeight:)`.
     public static func word(_ word: Set<Int>, in strokes: [[CGPoint]], page: CGRect) -> WritingRun? {
         let pieces = strokes.enumerated().compactMap { index, points -> InkPiece? in
             points.isEmpty ? nil : InkPiece(index: index, points: points)
@@ -13,7 +13,7 @@ extension WritingRun {
         guard size > 0 else { return nil }
         let lines = HandwritingTidy.writingLines(among: pieces, takesShortWords: true)
         let drawings = DrawingFinder.drawings(in: pieces, letterSize: size)
-        let own = pieces.filter { word.contains($0.index) && !drawings.contains($0.index) }
+        let own = pieces.filter { word.contains($0.index) && (!drawings.contains($0.index) || isLongLetter($0, size: size)) }
         let host = trustedLine(of: own, among: lines, size: size)
         let angle = host?.angle ?? nearestAngle(to: own, among: lines, size: size)
         let letters = extents(of: own, at: angle).filter { letter in
@@ -41,16 +41,30 @@ extension WritingRun {
     /// This run at the size and height its letters show once it is known what they
     /// say: `words` stretched over the ink from top to bottom. A run measured on a
     /// whole line stays as it is unless it is clearly off.
-    public func fitted(to words: [PenWord], xHeight: Double) -> WritingRun {
+    public func fitted(to words: [PenWord], saying text: String, xHeight: Double) -> WritingRun {
         let heights = words.flatMap(\.strokes).joined().map { Double($0.y) }
-        guard let high = heights.max(), let low = heights.min(), high > low, xHeight > 0,
-              let top = extents.map(\.top).min(), let bottom = extents.map(\.bottom).max(), bottom > top else { return self }
+        let level = levelUnderLongF(in: text)
+        guard let high = heights.max(), let low = level == nil ? heights.min() : 0, high > low, xHeight > 0,
+              let top = extents.map(\.top).min(), let bottom = level ?? extents.map(\.bottom).max(), bottom > top else { return self }
         let scale = (bottom - top) / (high - low)
         let height = scale * xHeight
         let line = bottom + low * scale
         let isClose = abs(log(height / letterHeight)) < 0.35 && abs(base((start + end) / 2) - line) < 0.35 * height
         guard isRough || !isClose else { return self }
         return WritingRun(angle: angle, letterHeight: height, extents: extents, base: { _ in line }, limit: limit)
+    }
+
+    /// Some hands and fonts draw "f" down below the line and others don't, so a word
+    /// with one is measured down to where its other letters stand.
+    private func levelUnderLongF(in text: String) -> Double? {
+        guard text.contains("f"), !text.contains(where: { "gjpqyQ,;".contains($0) }),
+              let top = extents.map(\.top).min(), let bottom = extents.map(\.bottom).max() else { return nil }
+        return extents.filter { $0.bottom - $0.top < 0.7 * (bottom - top) && $0.bottom > (top + bottom) / 2 }.map(\.bottom).max()
+    }
+
+    /// A tall "f" is as long and straight as an underline, but stands upright.
+    private static func isLongLetter(_ piece: InkPiece, size: Double) -> Bool {
+        piece.bounds.height > 1.5 * piece.bounds.width && piece.bounds.height < 5.5 * size && piece.thickness < 2.6 * size
     }
 
     private static func extents(of pieces: [InkPiece], at angle: Double) -> [Extent] {

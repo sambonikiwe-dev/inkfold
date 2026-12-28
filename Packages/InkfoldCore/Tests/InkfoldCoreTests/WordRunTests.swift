@@ -33,7 +33,7 @@ final class WordRunTests: XCTestCase {
                             misses.append("\(name): nothing")
                             continue
                         }
-                        let run = found.fitted(to: [MadeUpWriting.penWord(texts[index])], xHeight: 10)
+                        let run = found.fitted(to: [MadeUpWriting.penWord(texts[index])], saying: texts[index], xHeight: 10)
                         let middle = CGPoint(x: (run.start + run.end) / 2, y: run.base((run.start + run.end) / 2))
                         let place = InkMath.turned(InkMath.turned(middle, by: -run.angle), by: degrees * .pi / 180)
                         let level = InkMath.turned(CGPoint(x: 80, y: 400), by: degrees * .pi / 180)
@@ -46,6 +46,19 @@ final class WordRunTests: XCTestCase {
             }
         }
         XCTAssertEqual(misses, [])
+    }
+
+    func testALongFBelongsToItsWord() throws {
+        let letters = MadeUpWriting().strokes("o", at: CGPoint(x: 80, y: 400))
+        let stem = MadeUpWriting.line((106, 380), (101, 379), (98, 384), (94, 408), (90, 410))
+        let word = letters + [stem, MadeUpWriting.line((93, 391), (103, 391))]
+        let run = try XCTUnwrap(WritingRun.word(Set(word.indices), in: word, page: page))
+        XCTAssertEqual(Set(run.strokes), Set(word.indices))
+
+        let level = PenWord(strokes: MadeUpWriting.penWord("o").strokes + [MadeUpWriting.line((14, 0), (14, 20))], width: 20)
+        let fitted = run.fitted(to: [level], saying: "of", xHeight: 10)
+        XCTAssertEqual(fitted.letterHeight, 10.5, accuracy: 1)
+        XCTAssertEqual(fitted.base(90), 400, accuracy: 1.5)
     }
 
     func testAnUnderlineAndAStrikeAreLeftOut() throws {
