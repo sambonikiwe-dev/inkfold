@@ -333,6 +333,19 @@ final class InkfoldUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "0")
     }
 
+    func testThePenOffersTwoFontsOnceTheSwitchIsOn() {
+        let app = openSample(extraArguments: ["-writesInPenFont", "NO", "-penFont", "playwrite"])
+        press(app.buttons["Pen colour and thickness"])
+        let toggle = app.switches["Write in a font"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10), "The pen's options don't offer a font. Screen:\n\(app.debugDescription)")
+        XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssertFalse(app.buttons["Bad Script"].exists)
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Playwrite New Zealand"].waitForExistence(timeout: 10), "No fonts showed. Screen:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Playwrite New Zealand"].isSelected)
+        XCTAssertTrue(app.buttons["Bad Script"].exists)
+    }
+
     func testPencilSettingsOpenFromTheMoreMenu() {
         let app = openSample()
         press(app.buttons["More"])

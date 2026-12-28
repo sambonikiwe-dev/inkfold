@@ -134,6 +134,19 @@ final class DocumentSession: ObservableObject, Identifiable {
             Preferences.tidiesAsYouWrite = tidiesAsYouWrite
         }
     }
+    @Published var writesInPenFont: Bool {
+        didSet {
+            autoTidy.cancel()
+            Preferences.writesInPenFont = writesInPenFont
+        }
+    }
+    @Published var penFont: PenFont {
+        didSet { Preferences.penFont = penFont }
+    }
+    /// The letter height the pen font last wrote at in this document.
+    var penFontSize: Double?
+    var activePenFont: PenFont? { writesInPenFont ? penFont : nil }
+    var changesWritingOnPause: Bool { tidiesAsYouWrite || writesInPenFont }
     @Published var recolourIndex = 0
     @Published var notice: String?
     @Published var excerptDraft: ExcerptDraft?
@@ -192,6 +205,8 @@ final class DocumentSession: ObservableObject, Identifiable {
         squeezeAction = Preferences.squeezeAction
         snapsToText = Preferences.snapsToText
         lineMark = Preferences.lineMark
+        writesInPenFont = Preferences.writesInPenFont
+        penFont = Preferences.penFont
         tidiesAsYouWrite = Preferences.tidiesAsYouWrite
         openedFrom = FileSource.knownPlace(path: file.url.path, appContainerPath: NSHomeDirectory())
         copyState = FileSource.isLocalCopy(path: file.url.path, appContainerPath: NSHomeDirectory()) ? .localOnly : .original
@@ -1110,6 +1125,8 @@ enum Preferences {
     private static let squeezeKey = "pencilSqueezeAction"
     private static let snapKey = "snapsToText"
     private static let lineMarkKey = "lineMark"
+    private static let writesInPenFontKey = "writesInPenFont"
+    private static let penFontKey = "penFont"
     private static let autoTidyKey = "tidiesAsYouWrite"
     private static let drawingTipKey = "drawingTipShows"
 
@@ -1147,6 +1164,16 @@ enum Preferences {
     static var tidiesAsYouWrite: Bool {
         get { UserDefaults.standard.bool(forKey: autoTidyKey) }
         set { UserDefaults.standard.set(newValue, forKey: autoTidyKey) }
+    }
+
+    static var writesInPenFont: Bool {
+        get { UserDefaults.standard.bool(forKey: writesInPenFontKey) }
+        set { UserDefaults.standard.set(newValue, forKey: writesInPenFontKey) }
+    }
+
+    static var penFont: PenFont {
+        get { UserDefaults.standard.string(forKey: penFontKey).flatMap(PenFont.init(rawValue:)) ?? .playwrite }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: penFontKey) }
     }
 
     static var lineMark: TextLineMark {

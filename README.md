@@ -24,6 +24,7 @@ Inkfold is an iPad-first app for checking and annotating PDF notes with Apple Pe
 
 - **Notes and highlights:** a list of every highlight, note and handwriting stroke by page, with a tap to jump there and a Markdown summary to share.
 - **Tidy handwriting:** pick Tidy in the lasso and circle a line of writing. Its letters sit more evenly at the angle you wrote them, and drawings, arrows and underlines stay as they are. Turn on Tidy as I write in the pen's options and it happens by itself when you pause.
+- **Write in a font:** turn it on in the pen's options and pick Playwrite New Zealand or Bad Script. When you pause, the words you just wrote are read on the iPad and written again in that font, in the pen's colour, with a ballpoint look. One Undo brings your own writing back. Drawings, sums, single letters and anything Inkfold can't read with confidence stay as you wrote them. With Tidy as I write on too, those are tidied instead. The new letters are ordinary ink, so the eraser, lasso and saving work on them as usual.
 - **Flattened copy:** export a copy with the markup burned in, for people whose PDF reader hides annotations.
 - **Saved templates:** save any page as a template and insert it later.
 - **Side by side:** open two PDFs in two windows with Split View or Stage Manager.
@@ -78,10 +79,12 @@ Packages/InkfoldCore/             platform-free maths with unit tests
   SplitPlanner                    where each half goes when a page is split
   AddedSpace                      lines added inside a page, and how to take them out again
   PaperTemplate                   lined, grid, dotted and Cornell ruling
+  WritingRun, PenInk              where new writing sits, and the pen look of font letters
   StrokeGeometry, ToolPalette, LibraryIndex
 ```
 
 - **Ink storage:** every stroke is saved as a standard PDF ink annotation, so other PDF apps show it. Each annotation also carries its original PencilKit stroke under a private key, so Inkfold can reopen it as an editable stroke. If another app drops that key, Inkfold rebuilds the stroke from the annotation's path.
+- **Pen fonts:** `Inkfold/PenFonts` holds a small copy of each font, its letters as single pen strokes, and its licence (both are under the SIL Open Font License). The font file picks and places the letters, joins included, and the strokes draw them. `scripts/make-pen-fonts.py` makes these files from any font whose licence allows it.
 - **Pages with added lines:** the page is drawn again from the original in parts, with the lines between them. PDFKit still finds the text outside each part, so the page also carries a list of the words that really show, and search, highlights and the notes list go by it. The original is kept inside the PDF only when it has text and is under 750 KB. A bigger page isn't stored twice: taking its lines out rebuilds it from what it shows, so it looks the same.
 - **Split:** the planner works in the page's displayed orientation, so a rotated page still splits top and bottom. Each new page is drawn from the original page as vector content, with ruling in the writing space, and annotations move with the half they sit on.
 - **The PDF layer** sits behind the small `PDFEngine` protocol (`Document/PDFEngine.swift`), so a commercial SDK could replace PDFKit later without rewriting the screens.

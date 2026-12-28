@@ -6,6 +6,7 @@ import UIKit
 enum InkKeys {
     static let author = "Inkfold"
     static let stroke = PDFAnnotationKey(rawValue: "/InkfoldStroke")
+    static let fontLetter = PDFAnnotationKey(rawValue: "/InkfoldFontLetter")
 }
 
 /// Turns PencilKit strokes into standard PDF ink annotations and back. Each
@@ -23,6 +24,7 @@ enum InkConverter {
         let points = StrokeGeometry.simplify(samples.map { $0.location.applying(toPDF) }, minimumDistance: 0.6)
         guard !points.isEmpty else { return nil }
         let scale = Double(hypot(toPDF.a, toPDF.b))
+        let isFontLetter = stroke.ink.inkType == PenFontWriter.inkType
         let width = lineWidth(of: samples, ink: stroke.ink.inkType) * scale
         let bounds = StrokeGeometry.annotationBounds(for: points, lineWidth: width)
         let local = StrokeGeometry.relative(points, to: bounds.origin)
@@ -43,6 +45,9 @@ enum InkConverter {
         annotation.border = border
         annotation.color = stroke.ink.inkType == .marker ? stroke.ink.color.withAlphaComponent(0.35) : stroke.ink.color
         annotation.userName = InkKeys.author
+        if isFontLetter {
+            annotation.setValue("1", forAnnotationKey: InkKeys.fontLetter)
+        }
         let stored = PKDrawing(strokes: [stroke]).transformed(
             using: displayToPDF.concatenating(CGAffineTransform(translationX: -bounds.minX, y: -bounds.minY))
         )
@@ -79,8 +84,10 @@ enum InkConverter {
         var alpha: CGFloat = 1
         annotation.color.getRed(nil, green: nil, blue: nil, alpha: &alpha)
         let isMarker = alpha < 0.9
+        let isFontLetter = annotation.value(forAnnotationKey: InkKeys.fontLetter) != nil
         let size = isMarker ? width : CGFloat(PenLineWidth.size(drawing: Double(width)))
-        let ink = PKInk(isMarker ? .marker : .pen, color: annotation.color.withAlphaComponent(1))
+        let type: PKInk.InkType = isMarker ? .marker : isFontLetter ? PenFontWriter.inkType : .pen
+        let ink = PKInk(type, color: annotation.color.withAlphaComponent(1))
         return (annotation.paths ?? []).compactMap { path in
             let points = pathPoints(path.cgPath).map { $0.applying(toDisplay) }
             guard !points.isEmpty else { return nil }
