@@ -219,12 +219,7 @@ final class WordChanger {
 
         let earlier = wordsBefore(index)
         let context = earlier.suffix(Self.contextWords).filter { isUntouched(words[$0], on: page) }
-        let letters = (context + [index]).reduce(into: Set<Date>()) { $0.formUnion(words[$1].letters) }
-        let originals = (context + [index]).filter { !words[$0].letters.isEmpty }.flatMap { words[$0].ink }
-        let originalDates = Set(originals.map(\.path.creationDate))
-        let scene = PKDrawing(strokes: drawing.strokes.filter {
-            !letters.contains($0.path.creationDate) && !originalDates.contains($0.path.creationDate)
-        } + originals)
+        let scene = asWritten(drawing, words: context + [index])
         let word = words[index]
         let dates = Set(word.ink.map(\.path.creationDate))
         let place = PenFontWriter.WordPlace(
@@ -255,6 +250,22 @@ final class WordChanger {
             let change = Change(word: index, version: word.version, round: round, structure: structure, written: written, tidied: tidied)
             await self?.finished(change)
         }
+    }
+
+    /// The page with these words back in their own writing, in the order it was
+    /// written, which is what finding lines goes by.
+    private func asWritten(_ drawing: PKDrawing, words indices: [Int]) -> PKDrawing {
+        var owner: [Date: Int] = [:]
+        for index in indices where !words[index].letters.isEmpty {
+            for date in words[index].letters.union(words[index].ink.map(\.path.creationDate)) {
+                owner[date] = index
+            }
+        }
+        var placed: Set<Int> = []
+        return PKDrawing(strokes: drawing.strokes.flatMap { stroke -> [PKStroke] in
+            guard let index = owner[stroke.path.creationDate] else { return [stroke] }
+            return placed.insert(index).inserted ? words[index].ink : []
+        })
     }
 
     @MainActor
