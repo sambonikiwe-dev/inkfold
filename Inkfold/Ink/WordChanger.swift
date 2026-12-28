@@ -13,13 +13,15 @@ final class WordChanger {
         case settled
     }
 
-    /// A word as it was written, and what was made of it.
+    /// A word as it was written, and what was made of it. `hidden` are the strokes
+    /// that font letters now stand in for.
     private struct Word {
         var ink: [PKStroke]
         let continuesLine: Bool
         var state = State.writing
         var isLast = false
         var letters: Set<Date> = []
+        var hidden: Set<Date> = []
         var late: Set<Date> = []
         var text: String?
         var version = 0
@@ -50,14 +52,15 @@ final class WordChanger {
     private var isWorking = false
     private var round = 0
     private var isPenDown = false
-    private var isStrokeDue = false
+    private var strokesDue = 0
     private var liftedAt = Date.distantPast
     private var touchedSince: Date?
     private var restTimer: DispatchWorkItem?
 
     func penDown() {
+        forgetOverdueStrokes()
         isPenDown = true
-        isStrokeDue = true
+        strokesDue += 1
         restTimer?.cancel()
     }
 
@@ -65,7 +68,7 @@ final class WordChanger {
         isPenDown = false
         liftedAt = Date()
         waitForRest()
-        putDownSoon(after: isStrokeDue ? Self.deliveryTime + 0.05 : 0.01)
+        putDownSoon(after: strokesDue > 0 ? Self.deliveryTime + 0.05 : 0.01)
     }
 
     func reset() {
@@ -82,7 +85,7 @@ final class WordChanger {
     /// Takes strokes the canvas has just handed over. They reach the page's ink a
     /// moment later, so work on them starts after that.
     func strokesAdded(_ strokes: [PKStroke], on page: PDFPage) {
-        isStrokeDue = false
+        strokesDue = max(strokesDue - strokes.count, 0)
         arriving = Set(strokes.map(\.path.creationDate))
         if page !== self.page {
             reset()
@@ -137,6 +140,9 @@ final class WordChanger {
         if let last = words.indices.last, words[last].state == .writing {
             words[last].state = .ready
         }
+        if let last = words.indices.last {
+            words[last].isLast = false
+        }
         words.append(Word(ink: [stroke], continuesLine: continuesLine))
         untidied.insert(stroke.path.creationDate)
     }
@@ -177,17 +183,16 @@ final class WordChanger {
 
     private func waitForRest() {
         restTimer?.cancel()
-        guard !isPenDown, words.contains(where: { $0.state == .writing || $0.state == .held }) else { return }
+        guard !isPenDown, let last = words.last, last.state != .settled else { return }
         let timer = DispatchWorkItem { [weak self] in self?.penRested() }
         restTimer = timer
         DispatchQueue.main.asyncAfter(deadline: .now() + rest, execute: timer)
     }
 
     private func penRested() {
-        for index in words.indices where words[index].state == .writing || words[index].state == .held {
-            words[index].isLast = true
-            words[index].state = .ready
-        }
+        guard let last = words.indices.last, words[last].state != .settled else { return }
+        words[last].isLast = true
+        words[last].state = .ready
         work()
     }
 
@@ -226,6 +231,7 @@ final class WordChanger {
             leave(index)
             return work()
         }
+        _ = forgetLostInk(of: index, on: page)
 
         let earlier = wordsBefore(index)
         let isBehind = words.filter { $0.state == .ready }.count > 2
@@ -289,15 +295,23 @@ final class WordChanger {
 
     private static let deliveryTime: TimeInterval = 0.5
 
-    /// Whether the page can be changed without disturbing a stroke. After the pen
-    /// lifts, PencilKit takes a moment to hand over what it drew. A touch that draws
-    /// nothing for a while is a resting hand, not the pen landing.
+    /// PencilKit takes a moment to hand over a stroke after the pen lifts. One that
+    /// takes much longer was a tap that drew nothing.
+    private func forgetOverdueStrokes() {
+        if !isPenDown, Date().timeIntervalSince(liftedAt) > Self.deliveryTime {
+            strokesDue = 0
+        }
+    }
+
+    /// Whether the page can be changed without disturbing a stroke: every stroke has
+    /// been handed over and the pen isn't landing. A touch that draws nothing for a
+    /// while is a resting hand.
     private func isBetweenStrokes(on page: PDFPage) -> Bool {
         let isTouched = session?.overlayProvider.overlay(for: page)?.isTouched == true
         touchedSince = isTouched ? touchedSince ?? Date() : nil
         guard !isPenDown else { return false }
-        let isDelivered = !isStrokeDue || Date().timeIntervalSince(liftedAt) > Self.deliveryTime
-        return isDelivered && (touchedSince.map { Date().timeIntervalSince($0) > 0.3 } ?? true)
+        forgetOverdueStrokes()
+        return strokesDue == 0 && (touchedSince.map { Date().timeIntervalSince($0) > 0.3 } ?? true)
     }
 
     private func putDownSoon(after delay: TimeInterval) {
@@ -320,8 +334,9 @@ final class WordChanger {
         let index = change.word
         guard words[index].version == change.version else { return }
         guard isUntouched(words[index], on: page) else { return leave(index) }
+        guard !forgetLostInk(of: index, on: page) else { return }
         if change.written?.isHeld == true {
-            words[index].state = .held
+            words[index].state = words[index].isLast ? .ready : .held
             return
         }
         let drawing = session.ink.lift(page)
@@ -338,6 +353,20 @@ final class WordChanger {
             return number == place ? added + own : own
         }
         session.replaceDrawing(on: page, with: PKDrawing(strokes: strokes), undoingTo: drawing)
+    }
+
+    /// Drops a word's strokes that were undone or erased since, and says whether there
+    /// were any, because the word then has to be read again.
+    private func forgetLostInk(of index: Int, on page: PDFPage) -> Bool {
+        guard let session else { return false }
+        let live = Set(session.ink.lift(page).strokes.map(\.path.creationDate))
+        let shown = Set(words[index].ink.map(\.path.creationDate)).subtracting(words[index].hidden)
+        let lost = shown.subtracting(live)
+        guard !lost.isEmpty else { return false }
+        words[index].ink.removeAll { lost.contains($0.path.creationDate) }
+        words[index].late.subtract(lost)
+        words[index].state = .ready
+        return true
     }
 
     private func leave(_ index: Int) {
@@ -367,8 +396,9 @@ final class WordChanger {
             }
             return ([], [])
         }
-        let back = word.ink.filter { !replaced.contains($0.path.creationDate) && live[$0.path.creationDate] == nil }
+        let back = word.ink.filter { word.hidden.contains($0.path.creationDate) && !replaced.contains($0.path.creationDate) }
         words[index].letters = Set(written.added.map(\.path.creationDate))
+        words[index].hidden = replaced
         untidied.subtract(replaced)
         session?.penFontSize = written.size ?? session?.penFontSize
         return (word.letters.union(replaced), written.added + back)

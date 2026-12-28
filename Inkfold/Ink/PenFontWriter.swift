@@ -48,7 +48,10 @@ enum PenFontWriter {
         let new = Set(near.indices.filter { dates.contains(ink[near[$0]].path.creationDate) })
         guard !new.isEmpty else { return nothing }
         let context = near.filter { place?.context.contains(ink[$0].path.creationDate) == true }
-        let runs = WritingRun.find(in: near.map { finePoints(of: ink[$0]) }, new: new, page: page)
+        let points = near.map { finePoints(of: ink[$0]) }
+        let runs = place == nil
+            ? WritingRun.find(in: points, new: new, page: page)
+            : [WritingRun.word(new, in: points, page: page)].compactMap { $0 }
 
         var written: [Int: [PKStroke]] = [:]
         var removed = Set<Int>()
@@ -68,13 +71,14 @@ enum PenFontWriter {
             let text = words.map(\.text).joined(separator: " ")
             texts.append(text)
             seen.formUnion(own.map { ink[$0].path.creationDate })
-            guard place.map({ isPlainText(text, in: $0) }) ?? isPlainText(text) else { continue }
+            guard place.map({ isPlainText(text, in: $0) && !couldBeMark(text, strokes: own.count) }) ?? isPlainText(text) else { continue }
             for part in run.parts(reading: words) {
                 let indices = part.run.strokes.map { near[$0] }.sorted()
                 let originals = indices.map { ink[$0] }
-                let nextSize = part.run.size(after: size)
-                guard let set = book.words(in: part.words.joined(separator: " ")),
-                      let paths = part.run.setting(set, xHeight: book.xHeight, size: nextSize) else { continue }
+                guard let set = book.words(in: part.words.joined(separator: " ")) else { continue }
+                let run = place == nil ? part.run : part.run.fitted(to: set, xHeight: book.xHeight)
+                let nextSize = run.size(after: size)
+                guard let paths = run.setting(set, xHeight: book.xHeight, size: nextSize) else { continue }
                 size = nextSize
                 written[indices[0]] = strokes(along: paths, colour: originals[0].ink.color, width: penWidth(of: originals, letterHeight: nextSize))
                 removed.formUnion(indices)
@@ -123,6 +127,13 @@ enum PenFontWriter {
     private static func isPlainText(_ word: String, in place: WordPlace) -> Bool {
         let line = [place.before, word, place.after ?? ""].joined(separator: " ")
         return !hasFormulaSigns(line) && (isPlainText(word) || isPlainText(line))
+    }
+
+    /// A tick, a bullet or a short line can read as a letter or number made in one
+    /// stroke, so those stay as drawn. "a", "I" and rounder numbers still change.
+    private static func couldBeMark(_ word: String, strokes: Int) -> Bool {
+        let text = word.filter { $0.isLetter || $0.isNumber }
+        return strokes == 1 && text.count == 1 && !"aI2345689".contains(text)
     }
 
     /// Numbers and lone letters could start a sum, so they wait for what follows.
