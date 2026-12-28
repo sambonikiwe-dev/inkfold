@@ -53,6 +53,30 @@ final class LibraryIndexTests: XCTestCase {
         XCTAssertEqual(FileSource.detect(path: "/File Provider Storage/x.pdf"), .files)
     }
 
+    func testTheKnownPlaceIsNamedOnlyWhenThePathIsSure() {
+        let app = "/var/mobile/Containers/Data/Application/ABC"
+        func place(_ path: String) -> FileSource? {
+            FileSource.knownPlace(path: path, appContainerPath: app)
+        }
+        XCTAssertEqual(place("/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs/x.pdf"), .iCloudDrive)
+        XCTAssertEqual(place("/private/var/mobile/Library/CloudStorage/OneDrive-Personal/Notes/x.pdf"), .oneDrive)
+        XCTAssertEqual(place("/private/var/mobile/Library/CloudStorage/GoogleDrive-me/My Drive/x.pdf"), .googleDrive)
+        XCTAssertEqual(place("/private" + app + "/Documents/x.pdf"), .thisDevice)
+        XCTAssertNil(place("/private/var/mobile/Containers/Shared/AppGroup/X/File Provider Storage/x.pdf"))
+    }
+
+    func testNamesSomeoneTypedNeverDecideTheKnownPlace() {
+        let app = "/var/mobile/Containers/Data/Application/ABC"
+        func place(_ path: String) -> FileSource? {
+            FileSource.knownPlace(path: path, appContainerPath: app)
+        }
+        let storage = "/private/var/mobile/Containers/Shared/AppGroup/X/File Provider Storage"
+        XCTAssertNil(place(storage + "/OneDrive guide.pdf"))
+        XCTAssertNil(place(storage + "/Google Drive backup/x.pdf"))
+        XCTAssertEqual(place(app + "/tmp/Inbox/OneDrive guide.pdf"), .thisDevice)
+        XCTAssertEqual(place("/private/var/mobile/Library/CloudStorage/GoogleDrive-me/OneDrive copies/x.pdf"), .googleDrive)
+    }
+
     func testProgressText() {
         let record = DocumentRecord(displayName: "x", pathKey: "x", bookmark: Data(), source: .files, lastPageIndex: 2, pageCount: 10)
         XCTAssertEqual(record.progressText, "Page 3 of 10")

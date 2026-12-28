@@ -70,6 +70,15 @@ struct PDFReaderView: UIViewRepresentable {
         pdfView.addGestureRecognizer(place)
         context.coordinator.placeGesture = place
 
+        let drag = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleFingerDrag(_:)))
+        drag.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        drag.maximumNumberOfTouches = 1
+        drag.cancelsTouchesInView = false
+        drag.delegate = context.coordinator
+        drag.isEnabled = session.countsFingerDrags
+        pdfView.addGestureRecognizer(drag)
+        context.coordinator.dragGesture = drag
+
         let guardGesture = WritingTouchGuard()
         guardGesture.isWriting = { [weak session] in session?.tool.drawsInk ?? false }
         guardGesture.scrollingFingers = { [weak session] in session?.scrollingFingers ?? 1 }
@@ -94,6 +103,7 @@ struct PDFReaderView: UIViewRepresentable {
     func updateUIView(_ view: ReaderContainerView, context: Context) {
         context.coordinator.tapGesture?.isEnabled = session.tool == .note
         context.coordinator.placeGesture?.isEnabled = session.spacePlacement == .choosing
+        context.coordinator.dragGesture?.isEnabled = session.countsFingerDrags
     }
 
     static func dismantleUIView(_ view: ReaderContainerView, coordinator: Coordinator) {
@@ -104,6 +114,7 @@ struct PDFReaderView: UIViewRepresentable {
         let session: DocumentSession
         weak var tapGesture: UITapGestureRecognizer?
         weak var placeGesture: UITapGestureRecognizer?
+        weak var dragGesture: UIPanGestureRecognizer?
         private var tokens: [NSObjectProtocol] = []
 
         init(session: DocumentSession) {
@@ -134,6 +145,12 @@ struct PDFReaderView: UIViewRepresentable {
         @objc func handlePlaceSpace(_ gesture: UITapGestureRecognizer) {
             guard session.spacePlacement == .choosing, gesture.state == .ended else { return }
             session.addSpace(atViewPoint: gesture.location(in: gesture.view))
+        }
+
+        /// Watches drags that scroll the page, without taking them from the scroll view.
+        @objc func handleFingerDrag(_ gesture: UIPanGestureRecognizer) {
+            guard gesture.state == .ended else { return }
+            session.fingerDragged()
         }
 
         func gestureRecognizer(
