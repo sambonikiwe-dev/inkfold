@@ -62,9 +62,10 @@ extension WritingRun {
         return extents.filter { $0.bottom - $0.top < 0.7 * (bottom - top) && $0.bottom > (top + bottom) / 2 }.map(\.bottom).max()
     }
 
-    /// A tall "f" is as long and straight as an underline, but stands upright.
+    /// A tall "f" is as long and straight as an underline, but stands up, even in a
+    /// slanted hand.
     private static func isLongLetter(_ piece: InkPiece, size: Double) -> Bool {
-        piece.bounds.height > 1.5 * piece.bounds.width && piece.bounds.height < 5.5 * size && piece.thickness < 2.6 * size
+        piece.bounds.height > 1.1 * piece.bounds.width && piece.bounds.height < 5.5 * size && piece.thickness < 2.6 * size
     }
 
     private static func extents(of pieces: [InkPiece], at angle: Double) -> [Extent] {

@@ -50,14 +50,14 @@ final class WordRunTests: XCTestCase {
 
     func testALongFBelongsToItsWord() throws {
         let letters = MadeUpWriting().strokes("o", at: CGPoint(x: 80, y: 400))
-        let stem = MadeUpWriting.line((106, 380), (101, 379), (98, 384), (94, 408), (90, 410))
+        let stem = MadeUpWriting.line((112, 383), (108, 381), (102, 386), (96, 404), (92, 408.4))
         let word = letters + [stem, MadeUpWriting.line((93, 391), (103, 391))]
         let run = try XCTUnwrap(WritingRun.word(Set(word.indices), in: word, page: page))
         XCTAssertEqual(Set(run.strokes), Set(word.indices))
 
         let level = PenWord(strokes: MadeUpWriting.penWord("o").strokes + [MadeUpWriting.line((14, 0), (14, 20))], width: 20)
         let fitted = run.fitted(to: [level], saying: "of", xHeight: 10)
-        XCTAssertEqual(fitted.letterHeight, 10.5, accuracy: 1)
+        XCTAssertEqual(fitted.letterHeight, 9.5, accuracy: 1)
         XCTAssertEqual(fitted.base(90), 400, accuracy: 1.5)
     }
 
