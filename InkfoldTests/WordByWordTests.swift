@@ -1,0 +1,248 @@
+import InkfoldCore
+import PDFKit
+import PencilKit
+import XCTest
+@testable import Inkfold
+
+final class WordByWordTests: XCTestCase {
+    private struct Written {
+        let text: String
+        var strokes: [PKStroke]
+        var dates: Set<Date> { Set(strokes.map(\.path.creationDate)) }
+    }
+
+    private var folder: URL!
+
+    override func setUpWithError() throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        clearSettings()
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: folder)
+        clearSettings()
+    }
+
+    private func clearSettings() {
+        ["tidiesAsYouWrite", "writesInPenFont", "penFont", "changesWordByWord"].forEach(UserDefaults.standard.removeObject)
+    }
+
+    /// A page to write on in the pen font, word by word, that reads `words` without
+    /// Vision. The pen only counts as resting after a long time.
+    private func open(reading words: [Written] = [], unclear: @escaping () -> Set<String> = { [] }) throws -> (DocumentSession, PDFPage) {
+        let url = folder.appendingPathComponent("Notes.pdf")
+        try TestPDFs.data(pages: 1).write(to: url)
+        let file = DocumentFile(url: url)
+        let session = try DocumentSession(file: file, data: file.read(), recordID: UUID(), startPage: 0)
+        session.tool = .pen
+        session.writesInPenFont = true
+        session.changesWordByWord = true
+        session.autoTidy.words.rest = 60
+        if !words.isEmpty {
+            session.autoTidy.words.read = { strokes, _, _ in
+                words.compactMap { word in
+                    let own = strokes.filter { word.dates.contains($0.path.creationDate) }
+                    guard !own.isEmpty else { return nil }
+                    let bounds = PKDrawing(strokes: own).bounds
+                    return ReadWord(text: word.text, start: Double(bounds.minX), end: Double(bounds.maxX), isClear: !unclear().contains(word.text))
+                }
+            }
+        }
+        return (session, try XCTUnwrap(session.engine.document.page(at: 0)))
+    }
+
+    /// Words made from the other font's letters, with ordinary spaces.
+    private func write(_ text: String, at origin: CGPoint = CGPoint(x: 80, y: 300), size: Double = 11) throws -> [Written] {
+        let book = try XCTUnwrap(PenFontBook.book(for: .badScript))
+        var x = origin.x
+        var date = Date()
+        return try text.split(separator: " ").map { part in
+            let word = String(part)
+            let letters = try XCTUnwrap(book.words(in: word))
+            let strokes = WritingRun.sample(of: letters, xHeight: book.xHeight, letterHeight: size).map { path -> PKStroke in
+                date.addTimeInterval(0.01)
+                return stroke(path.map { CGPoint(x: x + $0.x, y: origin.y + $0.y) }, at: date)
+            }
+            x = PKDrawing(strokes: strokes).bounds.maxX + 1.3 * size
+            return Written(text: word, strokes: strokes)
+        }
+    }
+
+    private func stroke(_ points: [CGPoint], at date: Date = Date()) -> PKStroke {
+        let points = points.map {
+            PKStrokePoint(location: $0, timeOffset: 0, size: CGSize(width: 2.6, height: 2.6), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+        }
+        return PKStroke(ink: PKInk(.pen, color: .blue), path: PKStrokePath(controlPoints: points, creationDate: date))
+    }
+
+    /// Adds strokes one at a time, the way the canvas reports them.
+    private func draw(_ strokes: [PKStroke], on page: PDFPage, in session: DocumentSession) {
+        for stroke in strokes {
+            session.autoTidy.penDown()
+            lift(stroke, on: page, in: session)
+        }
+    }
+
+    private func lift(_ stroke: PKStroke, on page: PDFPage, in session: DocumentSession) {
+        session.autoTidy.penUp()
+        let drawing = PKDrawing(strokes: session.ink.lift(page).strokes + [stroke])
+        session.autoTidy.strokesAdded([stroke], on: page)
+        session.inkDidChange(on: page, drawing: drawing)
+    }
+
+    private func dates(on page: PDFPage, in session: DocumentSession) -> Set<Date> {
+        Set(session.ink.lift(page).strokes.map(\.path.creationDate))
+    }
+
+    private func has(_ word: Written, on page: PDFPage, in session: DocumentSession) -> Bool {
+        word.dates.isSubset(of: dates(on: page, in: session))
+    }
+
+    private func isGone(_ word: Written, from page: PDFPage, in session: DocumentSession) -> Bool {
+        word.dates.isDisjoint(with: dates(on: page, in: session))
+    }
+
+    private func wait(_ seconds: TimeInterval = 10, until isDone: () -> Bool) -> Bool {
+        let end = Date(timeIntervalSinceNow: seconds)
+        while !isDone(), Date() < end {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+        }
+        return isDone()
+    }
+
+    func testAWordChangesOnceTheNextOneStartsAndUndoBringsBackOne() throws {
+        let words = try write("people work better")
+        let (session, page) = try open(reading: words)
+        draw(words[0].strokes, on: page, in: session)
+        XCTAssertFalse(wait(0.5) { !has(words[0], on: page, in: session) }, "It changed before the next word")
+
+        draw(words[1].strokes, on: page, in: session)
+        XCTAssertTrue(wait { isGone(words[0], from: page, in: session) })
+        XCTAssertTrue(has(words[1], on: page, in: session))
+        let one = session.ink.lift(page)
+
+        draw(words[2].strokes, on: page, in: session)
+        XCTAssertTrue(wait { isGone(words[1], from: page, in: session) })
+        XCTAssertTrue(has(words[2], on: page, in: session))
+        let letters = one.strokes.filter { !words[1].dates.contains($0.path.creationDate) }
+        XCTAssertTrue(Set(letters.map(\.path.creationDate)).isSubset(of: dates(on: page, in: session)), "The first word changed twice")
+
+        session.undoManager.undo()
+        XCTAssertTrue(has(words[1], on: page, in: session))
+        XCTAssertTrue(has(words[2], on: page, in: session))
+        XCTAssertTrue(isGone(words[0], from: page, in: session))
+        XCTAssertFalse(wait(0.5) { !has(words[1], on: page, in: session) }, "The undone word changed again")
+        session.undoManager.undo()
+        XCTAssertTrue(words.prefix(2).allSatisfy { has($0, on: page, in: session) })
+    }
+
+    func testTheLastWordChangesWhenThePenRests() throws {
+        let words = try write("people work")
+        let (session, page) = try open(reading: words)
+        session.autoTidy.words.rest = 0.3
+        draw(words.flatMap(\.strokes), on: page, in: session)
+        XCTAssertTrue(wait { words.allSatisfy { isGone($0, from: page, in: session) } })
+    }
+
+    func testNothingChangesUnderThePenAndNoStrokeIsLost() throws {
+        let words = try write("people work")
+        let (session, page) = try open(reading: words)
+        draw(words[0].strokes + [words[1].strokes[0]], on: page, in: session)
+        session.autoTidy.penDown()
+        XCTAssertFalse(wait(1) { !has(words[0], on: page, in: session) })
+        lift(words[1].strokes[1], on: page, in: session)
+        XCTAssertTrue(wait { isGone(words[0], from: page, in: session) })
+        let left = dates(on: page, in: session)
+        XCTAssertTrue(words[1].strokes.prefix(2).allSatisfy { left.contains($0.path.creationDate) })
+    }
+
+    func testALateMarkIsReadWithItsWordAndAnUnderlineStays() throws {
+        var words = try write("people work better")
+        let letter = words[0].strokes[1].renderBounds
+        let dot = stroke([CGPoint(x: letter.midX, y: letter.minY - 3), CGPoint(x: letter.midX + 0.4, y: letter.minY - 2.7)], at: Date(timeIntervalSinceNow: 1))
+        words[0].strokes.append(dot)
+        let (session, page) = try open(reading: words)
+        draw(words[0].strokes.dropLast() + words[1].strokes, on: page, in: session)
+        XCTAssertTrue(wait { isGone(words[0], from: page, in: session) })
+        draw([dot], on: page, in: session)
+        XCTAssertTrue(wait { isGone(words[0], from: page, in: session) }, "The late dot stayed beside the font's own")
+        XCTAssertTrue(has(words[1], on: page, in: session))
+
+        let second = PKDrawing(strokes: words[1].strokes).bounds
+        let line = stroke((0...20).map { CGPoint(x: second.minX + second.width * Double($0) / 20, y: second.maxY + 2) }, at: Date(timeIntervalSinceNow: 2))
+        draw([line] + words[2].strokes, on: page, in: session)
+        XCTAssertTrue(wait { isGone(words[1], from: page, in: session) })
+        XCTAssertTrue(dates(on: page, in: session).contains(line.path.creationDate))
+    }
+
+    func testAWordThatNoLongerReadsGetsItsOwnWritingBack() throws {
+        var words = try write("people work")
+        let more = try write("ed", at: CGPoint(x: PKDrawing(strokes: words[1].strokes).bounds.maxX + 2, y: 300))[0]
+        words[1].strokes += more.strokes
+        var unclear: Set<String> = []
+        let (session, page) = try open(reading: words) { unclear }
+        session.autoTidy.words.rest = 0.2
+        draw(words[0].strokes + words[1].strokes.dropLast(more.strokes.count), on: page, in: session)
+        XCTAssertTrue(wait { isGone(words[1], from: page, in: session) })
+        unclear = ["work"]
+        draw(more.strokes, on: page, in: session)
+        XCTAssertTrue(wait { has(words[1], on: page, in: session) })
+        XCTAssertTrue(isGone(words[0], from: page, in: session))
+    }
+
+    func testNumbersWaitForTheNextWordAndSumsStay() throws {
+        let words = try write("room 12 at")
+        let (session, page) = try open(reading: words)
+        draw(words[0].strokes + words[1].strokes + words[2].strokes, on: page, in: session)
+        XCTAssertTrue(wait { isGone(words[0], from: page, in: session) })
+        XCTAssertFalse(wait(0.5) { !has(words[1], on: page, in: session) })
+        session.autoTidy.words.rest = 0.1
+        session.autoTidy.penDown()
+        session.autoTidy.penUp()
+        XCTAssertTrue(wait { words.allSatisfy { isGone($0, from: page, in: session) } })
+
+        let sum = try write("2 + 5", at: CGPoint(x: 80, y: 400))
+        let (other, blank) = try open(reading: sum)
+        other.autoTidy.words.rest = 0.1
+        draw(sum.flatMap(\.strokes), on: blank, in: other)
+        XCTAssertFalse(wait(1) { !sum.allSatisfy { has($0, on: blank, in: other) } })
+    }
+
+    func testTidyingWorksWordByWord() throws {
+        let words = try write("people work better together")
+        let (session, page) = try open()
+        session.writesInPenFont = false
+        session.tidiesAsYouWrite = true
+        draw(words.flatMap(\.strokes), on: page, in: session)
+        let original = PKDrawing(strokes: words.flatMap(\.strokes))
+        XCTAssertTrue(wait { session.undoManager.canUndo }, "Nothing was tidied before the pen rested")
+        XCTAssertEqual(session.ink.lift(page).strokes.count, original.strokes.count)
+        for stroke in words[3].strokes {
+            let now = try XCTUnwrap(session.ink.lift(page).strokes.first { $0.path.creationDate == stroke.path.creationDate })
+            assertRect(now.renderBounds, stroke.renderBounds, tolerance: 0.01)
+        }
+    }
+
+    func testWordsAreReadFromTheirInk() throws {
+        let words = try write("people work better together")
+        let (session, page) = try open()
+        session.autoTidy.words.rest = 0.3
+        for stroke in words.flatMap(\.strokes) {
+            draw([stroke], on: page, in: session)
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+        XCTAssertTrue(wait(20) { words.filter { isGone($0, from: page, in: session) }.count >= 3 }, "Too few words were read")
+    }
+
+    func testTheChoiceIsRememberedAndOffAtFirst() throws {
+        let (session, _) = try open()
+        XCTAssertTrue(session.changesWordByWord)
+        let (again, _) = try open()
+        XCTAssertTrue(again.changesWordByWord)
+        clearSettings()
+        let url = folder.appendingPathComponent("Notes.pdf")
+        let file = DocumentFile(url: url)
+        XCTAssertFalse(try DocumentSession(file: file, data: file.read(), recordID: UUID(), startPage: 0).changesWordByWord)
+    }
+}

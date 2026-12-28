@@ -346,6 +346,20 @@ final class InkfoldUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Bad Script"].exists)
     }
 
+    func testWordByWordIsOfferedOnceWritingChanges() {
+        let app = openSample(extraArguments: ["-tidiesAsYouWrite", "NO", "-writesInPenFont", "NO", "-changesWordByWord", "NO"])
+        press(app.buttons["Pen colour and thickness"])
+        let toggle = app.switches["Tidy as I write"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10), "The pen's options don't offer Tidy as I write. Screen:\n\(app.debugDescription)")
+        XCTAssertFalse(app.buttons["Word by word"].exists)
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        let choice = app.buttons["Word by word"]
+        XCTAssertTrue(choice.waitForExistence(timeout: 10), "Word by word isn't offered. Screen:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["When I pause"].isSelected)
+        press(choice)
+        XCTAssertTrue(choice.isSelected)
+    }
+
     func testPencilSettingsOpenFromTheMoreMenu() {
         let app = openSample()
         press(app.buttons["More"])

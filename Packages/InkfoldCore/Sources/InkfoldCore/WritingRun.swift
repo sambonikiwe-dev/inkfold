@@ -33,7 +33,7 @@ public struct WritingRun {
     let limit: Double
 
     public var strokes: [Int] { extents.map(\.stroke) }
-    var start: Double { extents.map(\.start).min() ?? 0 }
+    public var start: Double { extents.map(\.start).min() ?? 0 }
     var end: Double { extents.map(\.end).max() ?? 0 }
 
     /// Finds the runs written with the strokes in `new`. The other strokes show

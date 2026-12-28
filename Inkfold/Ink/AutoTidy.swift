@@ -4,6 +4,7 @@ import PencilKit
 /// Tidies handwriting, or rewrites it in the pen font, by itself once the pen
 /// rests. It only ever changes strokes written while that is on, each of them
 /// once, so ink that was changed, undone or already on the page stays as it is.
+/// When words change one by one, it hands the strokes on to `WordChanger`.
 final class AutoTidy {
     static let memory: TimeInterval = 60
     static let reach: CGFloat = 150
@@ -20,7 +21,10 @@ final class AutoTidy {
         fileprivate let round: Int
     }
 
-    weak var session: DocumentSession?
+    weak var session: DocumentSession? {
+        didSet { words.session = session }
+    }
+    let words = WordChanger()
     var pause: TimeInterval = 1
     private(set) var isPenDown = false
     private var waiting: [ObjectIdentifier: Waiting] = [:]
@@ -33,15 +37,18 @@ final class AutoTidy {
     func penDown() {
         isPenDown = true
         timer?.cancel()
+        words.penDown()
     }
 
     func penUp() {
         isPenDown = false
         waitForPause()
+        words.penUp()
     }
 
     func strokesAdded(_ strokes: [PKStroke], on page: PDFPage) {
-        guard !isStopped, let session, session.changesWritingOnPause, session.tool == .pen else { return }
+        guard !isStopped, let session, session.changesWriting, session.tool == .pen else { return }
+        guard !session.changesWordByWord else { return words.strokesAdded(strokes, on: page) }
         let new = strokes.map(\.path.creationDate).filter { !settled.contains($0) }
         guard !new.isEmpty else { return }
         waiting[ObjectIdentifier(page), default: Waiting(page: page, strokes: [])].strokes.formUnion(new)
@@ -69,6 +76,7 @@ final class AutoTidy {
     func cancel() {
         timer?.cancel()
         waiting.removeAll()
+        words.reset()
         round += 1
     }
 

@@ -27,8 +27,9 @@ enum HandwritingReader {
         guard let picture = drawn(strokes, angle: angle, letterHeight: letterHeight) else { return [] }
         let corrected = words(in: picture, usingDictionary: true)
         guard !corrected.isEmpty else { return [] }
-        let plain = Set(words(in: picture, usingDictionary: false).map { bareWord($0.text) })
         let known = await knownWords(among: corrected.map { bareWord($0.text) })
+        let isSettled = corrected.allSatisfy { $0.confidence > 0.9 && known.contains(bareWord($0.text)) }
+        let plain = isSettled ? [] : Set(words(in: picture, usingDictionary: false).map { bareWord($0.text) })
         return corrected.map { word in
             let bare = bareWord(word.text)
             let isKnown = known.contains(bare)
@@ -57,11 +58,17 @@ enum HandwritingReader {
         })
     }
 
+    private static let supportedLanguages: [String] = {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        return (try? request.supportedRecognitionLanguages()) ?? []
+    }()
+
     private static func words(in picture: Picture, usingDictionary: Bool) -> [Seen] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = usingDictionary
-        request.recognitionLanguages = languages(from: (try? request.supportedRecognitionLanguages()) ?? [])
+        request.recognitionLanguages = languages(from: supportedLanguages)
         guard (try? VNImageRequestHandler(cgImage: picture.image, options: [:]).perform([request])) != nil else { return [] }
         return (request.results ?? []).flatMap { found -> [Seen] in
             guard let best = found.topCandidates(1).first else { return [] }
