@@ -35,7 +35,7 @@ final class PaceProbe: XCTestCase {
 
     func testPace() throws {
         let lines = try JSONDecoder().decode([Line].self, from: Data(contentsOf: URL(fileURLWithPath: "/tmp/pen/hand2.json")))
-        var log = "", all: [Double] = [], slowest = 0.0
+        var log = "", all: [Double] = [], slowest = 0.0, slowAdd = 0.0
         for (old, chosen) in [(0, lines.filter { $0.level == 1 }.enumerated().filter { $0.offset % 12 < 1 }.map(\.element)), (1200, [lines[0]])] {
             for line in chosen {
                 let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -71,7 +71,7 @@ final class PaceProbe: XCTestCase {
                     let drawing = PKDrawing(strokes: session.ink.lift(page).strokes + [stroke])
                     session.autoTidy.strokesAdded([stroke], on: page)
                     session.inkDidChange(on: page, drawing: drawing)
-                    slowest = max(slowest, Date().timeIntervalSince(a))
+                    slowAdd = max(slowAdd, Date().timeIntervalSince(a))
                     dates[w, default: []].insert(stroke.path.creationDate)
                     if n + 1 == line.strokes.count || line.word[n + 1] != w { ends[w] = Date() }
                     if n > 0, line.word[n - 1] != w { nextStart[w - 1] = Date() }
@@ -84,11 +84,11 @@ final class PaceProbe: XCTestCase {
                     return String(format: "%.2f", g.timeIntervalSince(s))
                 }
                 let count = session.ink.lift(page).strokes.count
-                log += "\(line.font.prefix(8)) old \(old) | \(line.text) | \(waits.joined(separator: " ")) | strokes \(count)\n"
+                log += "\(line.font.prefix(8)) old \(old) | \(line.text) | \(waits.joined(separator: " ")) | strokes \(count) | slowest step \(slowest) add \(slowAdd)\n"; slowest = 0; slowAdd = 0
             }
         }
         let t = all.sorted()
-        log += "== after the next word's first stroke: words \(t.count) median \(t[t.count / 2]) p90 \(t[t.count * 9 / 10]) max \(t.last!) | slowest main-thread step \(slowest)\n"
+        log += "== after the next word's first stroke: words \(t.count) median \(t[t.count / 2]) p90 \(t[t.count * 9 / 10]) max \(t.last!)\n"
         try log.write(toFile: "/tmp/pen/pace.txt", atomically: true, encoding: .utf8)
     }
 }

@@ -36,7 +36,6 @@ final class WordChanger {
         let tidied: [PKStroke]
     }
 
-    private static let contextWords = 2
 
     weak var session: DocumentSession?
     var rest: TimeInterval = 0.7
@@ -46,6 +45,7 @@ final class WordChanger {
     private var words: [Word] = []
     private var seen: Set<Date> = []
     private var arriving: Set<Date> = []
+    private var isReaderAwake = false
     private var untidied: Set<Date> = []
     private var change: Change?
     private var isWorking = false
@@ -95,9 +95,19 @@ final class WordChanger {
         waitForRest()
         DispatchQueue.main.async { [weak self] in
             self?.arriving = []
+            self?.wakeReader(with: strokes)
             self?.work()
             self?.putDownSoon(after: 0.01)
         }
+    }
+
+    /// The first reading after the app opens is slow, so it's spent on the first
+    /// stroke, before a word is finished.
+    private func wakeReader(with strokes: [PKStroke]) {
+        guard !isReaderAwake, let session, session.activePenFont != nil else { return }
+        isReaderAwake = true
+        let read = self.read
+        Task.detached(priority: .utility) { _ = await read(strokes, 0, 20) }
     }
 
     private func place(_ stroke: PKStroke, on page: PDFPage) {
@@ -201,7 +211,8 @@ final class WordChanger {
     }
 
     /// Starts on the next word that is ready, one at a time and away from the main
-    /// thread.
+    /// thread. The word before it helps to read it, but takes time, so it's left out
+    /// when words are piling up.
     private func work() {
         guard !isWorking, change == nil, let session, let page else { return }
         guard let index = words.indices.first(where: { index in
@@ -218,7 +229,8 @@ final class WordChanger {
         }
 
         let earlier = wordsBefore(index)
-        let context = earlier.suffix(Self.contextWords).filter { isUntouched(words[$0], on: page) }
+        let isBehind = words.filter { $0.state == .ready }.count > 2
+        let context = earlier.suffix(isBehind ? 0 : 1).filter { isUntouched(words[$0], on: page) }
         let scene = asWritten(drawing, words: context + [index])
         let word = words[index]
         let dates = Set(word.ink.map(\.path.creationDate))
@@ -276,7 +288,7 @@ final class WordChanger {
         putDown()
     }
 
-    private static let deliveryTime: TimeInterval = 0.15
+    private static let deliveryTime: TimeInterval = 0.5
 
     /// Whether the page can be changed without disturbing a stroke. After the pen
     /// lifts, PencilKit takes a moment to hand over what it drew. A touch that draws
