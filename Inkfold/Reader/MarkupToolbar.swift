@@ -17,6 +17,12 @@ struct MarkupToolbar: View {
                     toolRow
                 }
             }
+            .overlay(alignment: .bottom) {
+                Color.clear
+                    .frame(height: 0)
+                    .overlay(alignment: .topLeading) { drawingTip }
+            }
+            .animation(.easeOut(duration: 0.2), value: session.drawingTip)
             if let hint = contextControls {
                 hint
                     .padding(.horizontal, 12)
@@ -27,6 +33,20 @@ struct MarkupToolbar: View {
         }
         .padding(.top, 8)
         .padding(.horizontal, 12)
+    }
+
+    /// Hangs from the start of the bar's bottom edge, under the Pen button.
+    @ViewBuilder
+    private var drawingTip: some View {
+        if let tip = session.drawingTip, session.spacePlacement == .idle {
+            DrawingTipView(
+                tip: tip,
+                onDrawWithFinger: { session.allowsFingerDrawing = true },
+                onClose: session.closeDrawingTip
+            )
+            .padding(.top, 4)
+            .transition(.opacity)
+        }
     }
 
     private var toolRow: some View {

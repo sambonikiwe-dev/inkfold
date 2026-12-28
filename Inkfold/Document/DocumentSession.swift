@@ -21,6 +21,12 @@ enum SaveState: Equatable {
         case .failed: return "Not saved"
         }
     }
+
+    /// The label with the place added once the file is saved, if the place is known.
+    func line(in place: FileSource?) -> String {
+        guard self == .saved, let place else { return label }
+        return label + " · " + place.label
+    }
 }
 
 struct NoteDraft: Identifiable {
@@ -97,6 +103,7 @@ final class DocumentSession: ObservableObject, Identifiable {
             if tool != oldValue {
                 lastHighlight = nil
                 tidyMessage = nil
+                drawingTip = nil
             }
             applyToolToOverlays()
         }
@@ -111,6 +118,7 @@ final class DocumentSession: ObservableObject, Identifiable {
         didSet {
             applyToolToOverlays()
             Preferences.allowsFingerDrawing = allowsFingerDrawing
+            drawingTip = nil
         }
     }
     @Published var lassoAction: LassoAction = .move {
@@ -150,6 +158,10 @@ final class DocumentSession: ObservableObject, Identifiable {
     private var knownSpaces: [ObjectIdentifier: [AddedSpace]] = [:]
     private let shownText = ShownText()
     @Published private(set) var lastHighlight: LastHighlight?
+    @Published private(set) var drawingTip: DrawingTip?
+    private var tipSchedule = DrawingTipSchedule(timesShown: Preferences.drawingTipShows)
+    private let openedFrom: FileSource?
+    private var savedBackTo: FileSource?
 
     private let file: DocumentFile
 
@@ -181,6 +193,7 @@ final class DocumentSession: ObservableObject, Identifiable {
         snapsToText = Preferences.snapsToText
         lineMark = Preferences.lineMark
         tidiesAsYouWrite = Preferences.tidiesAsYouWrite
+        openedFrom = FileSource.knownPlace(path: file.url.path, appContainerPath: NSHomeDirectory())
         copyState = FileSource.isLocalCopy(path: file.url.path, appContainerPath: NSHomeDirectory()) ? .localOnly : .original
         overlayProvider.session = self
         autoTidy.session = self
@@ -293,8 +306,39 @@ final class DocumentSession: ObservableObject, Identifiable {
     func inkDidChange(on page: PDFPage, drawing: PKDrawing) {
         ink.update(page, drawing: drawing)
         autoTidy.inkChanged(on: page)
+        tipSchedule.wrote()
+        closeDrawingTip()
         thumbnailChanges.pageChanged(page)
         markEdited()
+    }
+
+    /// Shows the tip about drawing with a finger if this is the first PDF.
+    func readerAppeared() {
+        showDrawingTip(isDue: tipSchedule.pdfOpened(drawsWithFinger: allowsFingerDrawing))
+    }
+
+    /// True while finger drags on the page could still bring the tip back.
+    var countsFingerDrags: Bool {
+        tool == .pen && !allowsFingerDrawing && drawingTip == nil && spacePlacement == .idle && tipSchedule.canRepeat
+    }
+
+    func fingerDragged() {
+        guard countsFingerDrags else { return }
+        showDrawingTip(isDue: tipSchedule.fingerDragged())
+    }
+
+    func closeDrawingTip() {
+        if drawingTip != nil {
+            drawingTip = nil
+        }
+    }
+
+    /// iPadOS prefers drawing with the Pencil only once one has been paired, so
+    /// without that preference the tip leads with the finger.
+    private func showDrawingTip(isDue: Bool) {
+        Preferences.drawingTipShows = tipSchedule.timesShown
+        guard isDue else { return }
+        drawingTip = UIPencilInteraction.prefersPencilOnlyDrawing ? .pencilWrites : .fingerDraws
     }
 
     /// Recolours the strokes inside a lasso loop drawn on `page`, in canvas space.
@@ -780,6 +824,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     func didSaveBack(to url: URL) {
         let source = FileSource.detect(path: url.path)
         let place = source == .files ? url.deletingLastPathComponent().lastPathComponent : source.label
+        savedBackTo = FileSource.knownPlace(path: url.path, appContainerPath: NSHomeDirectory())
         copyState = .savedBack(place.isEmpty ? "Files" : place)
     }
 
@@ -888,6 +933,14 @@ final class DocumentSession: ObservableObject, Identifiable {
             scrollView.scroll(by: CGPoint(x: sideways - scrollView.contentOffset.x, y: 0))
         }
         applyToolToOverlays()
+    }
+
+    /// The save status for the top bar, naming where the notes are when that's known.
+    var saveLine: String {
+        if case .savedBack = copyState {
+            return saveState.line(in: savedBackTo)
+        }
+        return saveState.line(in: openedFrom)
     }
 
     func markEdited() {
@@ -1058,6 +1111,7 @@ enum Preferences {
     private static let snapKey = "snapsToText"
     private static let lineMarkKey = "lineMark"
     private static let autoTidyKey = "tidiesAsYouWrite"
+    private static let drawingTipKey = "drawingTipShows"
 
     static var palette: ToolPalette {
         get {
@@ -1073,6 +1127,11 @@ enum Preferences {
     static var allowsFingerDrawing: Bool {
         get { UserDefaults.standard.bool(forKey: fingerKey) }
         set { UserDefaults.standard.set(newValue, forKey: fingerKey) }
+    }
+
+    static var drawingTipShows: Int {
+        get { UserDefaults.standard.integer(forKey: drawingTipKey) }
+        set { UserDefaults.standard.set(newValue, forKey: drawingTipKey) }
     }
 
     static var doubleTapAction: PencilAction {

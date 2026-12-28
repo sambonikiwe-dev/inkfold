@@ -13,7 +13,7 @@ public enum FileSource: String, Codable, CaseIterable {
         case .iCloudDrive: return "iCloud Drive"
         case .oneDrive: return "OneDrive"
         case .googleDrive: return "Google Drive"
-        case .thisDevice: return "This device"
+        case .thisDevice: return "This iPad"
         case .files: return "Files"
         }
     }
@@ -35,6 +35,24 @@ public enum FileSource: String, Codable, CaseIterable {
             return .thisDevice
         }
         return .files
+    }
+
+    /// The place a file is certain to be in, or nil when its path doesn't say. Only
+    /// the part of the path the system sets counts, never a name someone typed.
+    public static func knownPlace(path: String, appContainerPath: String) -> FileSource? {
+        let whole = withoutPrivatePrefix(path.lowercased())
+        let container = withoutPrivatePrefix(appContainerPath.lowercased())
+        if !container.isEmpty, whole.hasPrefix(container + "/") {
+            return .thisDevice
+        }
+        var folders = whole.split(separator: "/").dropLast().map(String.init)
+        if let storage = folders.firstIndex(of: "file provider storage") {
+            folders = Array(folders[..<storage])
+        } else if let cloud = folders.firstIndex(of: "cloudstorage") {
+            folders = Array(folders.prefix(cloud + 2))
+        }
+        let source = detect(path: "/" + folders.joined(separator: "/") + "/")
+        return source == .files ? nil : source
     }
 
     /// True when a file sits in the app's own inbox or temporary folder, which is

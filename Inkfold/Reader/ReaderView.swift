@@ -113,6 +113,7 @@ struct ReaderView: View {
         } message: {
             Text("Another app or device saved a different version while you were editing. Saving yours replaces that version. Keeping both saves yours as a separate PDF and closes this one, leaving the other version as it is.")
         }
+        .onAppear(perform: session.readerAppeared)
         .onChange(of: session.saveState) { _, state in
             if state == .conflict {
                 conflictDismissed = false
@@ -134,9 +135,10 @@ struct ReaderView: View {
                     NamedBarLabel(title: "Themes", systemImage: "books.vertical")
                 }
             }
-            Text(session.saveState.label)
+            Text(isRegular ? session.saveLine : session.saveState.label)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
             if let status = session.recognitionStatus {
                 Text(status)
                     .font(.footnote)

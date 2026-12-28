@@ -5,9 +5,14 @@ final class InkfoldUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// Starts with finger drawing off and its tip used up, whatever earlier tests
+    /// left on this simulator, unless `extraArguments` says otherwise.
     private func launch(withSample: Bool, extraArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments.append("-InkfoldAdPlaceholder")
+        for (key, value) in [("-allowsFingerDrawing", "NO"), ("-drawingTipShows", "2")] where !extraArguments.contains(key) {
+            app.launchArguments += [key, value]
+        }
         if withSample {
             app.launchArguments.append("-InkfoldUITestSample")
         }
@@ -63,7 +68,7 @@ final class InkfoldUITests: XCTestCase {
 
     func testSampleOpensInReaderAndCloses() {
         let app = openSample()
-        XCTAssertTrue(app.staticTexts["Saved"].exists)
+        XCTAssertTrue(app.staticTexts["Saved · This iPad"].exists)
         press(app.buttons["Done"])
         let row = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Inkfold Sample'")).firstMatch
         if !row.waitForExistence(timeout: 15) {
@@ -130,7 +135,7 @@ final class InkfoldUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Add 5 more lines"].waitForExistence(timeout: 10), "Tapping the page didn't add space. Screen:\n\(app.debugDescription)")
         let added = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Added 5 lines'")).firstMatch
         XCTAssertTrue(added.waitForExistence(timeout: 10), "Adding space didn't change the page. Screen:\n\(app.debugDescription)")
-        XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 15), "The taller page didn't save")
+        XCTAssertTrue(app.staticTexts["Saved · This iPad"].waitForExistence(timeout: 15), "The taller page didn't save")
         openPages(app)
         XCTAssertTrue(app.staticTexts["Page 2"].exists)
         XCTAssertFalse(app.staticTexts["Page 3"].exists)
@@ -242,7 +247,45 @@ final class InkfoldUITests: XCTestCase {
             marked = app.staticTexts.matching(changed).firstMatch.waitForExistence(timeout: 5)
         }
         XCTAssertTrue(marked, "Drawing didn't mark the file edited. Screen:\n\(app.debugDescription)")
-        XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 15), "The drawing didn't save")
+        XCTAssertTrue(app.staticTexts["Saved · This iPad"].waitForExistence(timeout: 15), "The drawing didn't save")
+    }
+
+    private func tipButton(_ app: XCUIApplication) -> XCUIElement {
+        app.buttons["Draw with finger"]
+    }
+
+    func testTheFirstPDFOffersToDrawWithAFinger() {
+        let app = openSample(extraArguments: ["-drawingTipShows", "0"])
+        let offer = tipButton(app)
+        XCTAssertTrue(offer.waitForExistence(timeout: 10), "No tip on the first PDF. Screen:\n\(app.debugDescription)")
+        let pen = app.buttons["Pen"].frame
+        XCTAssertGreaterThan(offer.frame.minY, pen.maxY, "The tip covers the Pen button")
+        XCTAssertLessThan(abs(offer.frame.minX - pen.minX), 44, "The tip isn't under the Pen button")
+        press(offer)
+        XCTAssertTrue(offer.waitForNonExistence(timeout: 5), "The tip stayed after turning on finger drawing")
+        let window = app.windows.firstMatch
+        let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5))
+        start.press(forDuration: 0.2, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.55)))
+        let changed = NSPredicate(format: "label == 'Edited' OR label == 'Saving…'")
+        XCTAssertTrue(app.staticTexts.matching(changed).firstMatch.waitForExistence(timeout: 5), "A finger didn't draw. Screen:\n\(app.debugDescription)")
+    }
+
+    func testTheTipComesBackOnceAfterThreeFingerDrags() {
+        let app = openSample(extraArguments: ["-drawingTipShows", "0"])
+        let window = app.windows.firstMatch
+        press(app.buttons["Close tip"])
+        XCTAssertTrue(tipButton(app).waitForNonExistence(timeout: 5), "The tip didn't close")
+        for _ in 0..<3 {
+            XCTAssertFalse(tipButton(app).exists)
+            let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7))
+            start.press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.6)))
+        }
+        XCTAssertTrue(tipButton(app).waitForExistence(timeout: 5), "The tip didn't come back. Screen:\n\(app.debugDescription)")
+    }
+
+    func testLaterPDFsShowNoTip() {
+        let app = openSample(extraArguments: ["-drawingTipShows", "1"])
+        XCTAssertFalse(tipButton(app).waitForExistence(timeout: 3))
     }
 
     func testLassoCanSwitchToRecolour() {
