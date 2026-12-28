@@ -1,9 +1,9 @@
 import PDFKit
 import PencilKit
 
-/// Tidies handwriting by itself once the pen rests. It only ever changes strokes
-/// written while the switch is on, each of them once, so ink that was tidied,
-/// undone or already on the page stays where it is.
+/// Tidies handwriting, or rewrites it in the pen font, by itself once the pen
+/// rests. It only ever changes strokes written while that is on, each of them
+/// once, so ink that was changed, undone or already on the page stays as it is.
 final class AutoTidy {
     static let memory: TimeInterval = 60
     static let reach: CGFloat = 150
@@ -41,7 +41,7 @@ final class AutoTidy {
     }
 
     func strokesAdded(_ strokes: [PKStroke], on page: PDFPage) {
-        guard !isStopped, let session, session.tidiesAsYouWrite, session.tool == .pen else { return }
+        guard !isStopped, let session, session.changesWritingOnPause, session.tool == .pen else { return }
         let new = strokes.map(\.path.creationDate).filter { !settled.contains($0) }
         guard !new.isEmpty else { return }
         waiting[ObjectIdentifier(page), default: Waiting(page: page, strokes: [])].strokes.formUnion(new)
@@ -98,7 +98,11 @@ final class AutoTidy {
                 continue
             }
             waiting[key]?.strokes = fresh
-            session.tidyNewStrokes(fresh, on: page)
+            if let font = session.activePenFont {
+                session.writeInPenFont(font, fresh, on: page)
+            } else {
+                session.tidyNewStrokes(fresh, on: page)
+            }
         }
     }
 }

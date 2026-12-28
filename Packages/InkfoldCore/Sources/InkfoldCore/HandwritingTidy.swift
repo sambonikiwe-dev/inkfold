@@ -21,22 +21,7 @@ public enum HandwritingTidy {
         let all = strokes.enumerated().compactMap { index, points -> InkPiece? in
             points.isEmpty ? nil : InkPiece(index: index, points: points)
         }
-        let roughSize = InkPiece.letterSize(of: all)
-        guard roughSize > 0 else { return .unchanged }
-        for piece in all {
-            piece.samples = InkMath.resample(piece.points, step: roughSize / 3)
-        }
-        let writing = withoutDrawings(all, roughSize: roughSize)
-        let size = InkPiece.letterSize(of: writing)
-        guard size > 0 else { return .unchanged }
-
-        var rules = Set<Int>()
-        var lines: [WritingLine] = []
-        for block in LineFinder.lines(in: writing, letterSize: size) {
-            lines += readable(block, rules: &rules)
-        }
-        adopt(writing.filter { !rules.contains($0.index) }, into: lines)
-
+        let lines = writingLines(among: all)
         var result: [Int: [CGPoint]] = [:]
         var angles: [Double] = []
         for line in lines {
@@ -47,6 +32,27 @@ public enum HandwritingTidy {
             }
         }
         return Result(strokes: result, lineAngles: angles)
+    }
+
+    /// The lines of writing among `pieces`. With `takesShortWords`, a short word
+    /// with no longer line to guide it counts as written level.
+    static func writingLines(among pieces: [InkPiece], takesShortWords: Bool = false) -> [WritingLine] {
+        let roughSize = InkPiece.letterSize(of: pieces)
+        guard roughSize > 0 else { return [] }
+        for piece in pieces {
+            piece.samples = InkMath.resample(piece.points, step: roughSize / 3)
+        }
+        let writing = withoutDrawings(pieces, roughSize: roughSize)
+        let size = InkPiece.letterSize(of: writing)
+        guard size > 0 else { return [] }
+
+        var rules = Set<Int>()
+        var lines: [WritingLine] = []
+        for block in LineFinder.lines(in: writing, letterSize: size) {
+            lines += readable(block, rules: &rules, takesShortWords: takesShortWords)
+        }
+        adopt(writing.filter { !rules.contains($0.index) }, into: lines)
+        return lines
     }
 
     /// Large drawings throw off the first guess at the letter size, so the search
@@ -61,7 +67,7 @@ public enum HandwritingTidy {
 
     /// The lines of a block that are clearly writing. A line too short to show its
     /// own angle takes the angle of the nearest long one, or is left alone.
-    private static func readable(_ block: [WritingLine], rules: inout Set<Int>) -> [WritingLine] {
+    private static func readable(_ block: [WritingLine], rules: inout Set<Int>, takesShortWords: Bool) -> [WritingLine] {
         var candidates: [(line: WritingLine, rules: Set<Int>)] = []
         for line in block {
             line.settle()
@@ -77,21 +83,22 @@ public enum HandwritingTidy {
         }
         let long = candidates.map(\.line).filter { $0.width >= 6 * $0.letterHeight }
         var kept: [WritingLine] = []
-        for (line, found) in candidates where isReadable(line, besides: long) {
+        for (line, found) in candidates where isReadable(line, besides: long, takesShortWords: takesShortWords) {
             kept.append(line)
             rules.formUnion(found)
         }
         return kept
     }
 
-    private static func isReadable(_ line: WritingLine, besides long: [WritingLine]) -> Bool {
+    private static func isReadable(_ line: WritingLine, besides long: [WritingLine], takesShortWords: Bool) -> Bool {
         if line.width >= 6 * line.letterHeight { return true }
         let start = line.pieces[0].centre
         let closest = long.min {
             InkMath.distance($0.pieces[0].centre, start) < InkMath.distance($1.pieces[0].centre, start)
         }
-        guard let guide = closest else { return line.width >= 4 * line.letterHeight }
-        line.settle(at: guide.angle)
+        if closest == nil, line.width >= 4 * line.letterHeight { return true }
+        guard closest != nil || takesShortWords else { return false }
+        line.settle(at: closest?.angle ?? 0)
         return line.looksLikeWriting
     }
 

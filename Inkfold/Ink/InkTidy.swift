@@ -41,23 +41,33 @@ enum InkTidy {
     /// runs but doesn't move.
     static func tidy(_ drawing: PKDrawing, writtenAt dates: Set<Date>) -> Outcome {
         let strokes = drawing.strokes
-        let new = strokes.indices.filter { dates.contains(strokes[$0].path.creationDate) }
-        guard let first = new.first else { return Outcome(drawing: drawing, lines: 0, changed: []) }
-        let area = new.dropFirst()
-            .reduce(strokes[first].renderBounds) { $0.union(strokes[$1].renderBounds) }
-            .insetBy(dx: -AutoTidy.reach, dy: -AutoTidy.reach)
-        let near = strokes.indices.filter { strokes[$0].renderBounds.intersects(area) }
+        let near = Self.strokes(in: drawing, near: dates)
+        let new = near.filter { dates.contains(strokes[$0].path.creationDate) }
+        guard !new.isEmpty else { return Outcome(drawing: drawing, lines: 0, changed: []) }
         return tidy(strokes, using: near, moving: Set(new), in: drawing)
+    }
+
+    /// The strokes written at `dates` and those close enough to share a line.
+    static func strokes(in drawing: PKDrawing, near dates: Set<Date>) -> [Int] {
+        let strokes = drawing.strokes
+        let new = strokes.filter { dates.contains($0.path.creationDate) }
+        guard let first = new.first else { return [] }
+        let area = new.dropFirst()
+            .reduce(first.renderBounds) { $0.union($1.renderBounds) }
+            .insetBy(dx: -AutoTidy.reach, dy: -AutoTidy.reach)
+        return strokes.indices.filter { strokes[$0].renderBounds.intersects(area) }
+    }
+
+    /// Whether a stroke can be treated as writing: not highlighter or partly erased.
+    static func canRewrite(_ stroke: PKStroke) -> Bool {
+        stroke.ink.inkType != .marker && stroke.mask == nil && stroke.transform.determinant != 0
     }
 
     /// Tidies the strokes at `indices` as one piece of writing. Highlighter and
     /// partly erased strokes are left out.
     private static func tidy(_ original: [PKStroke], using indices: [Int], moving: Set<Int>?, in drawing: PKDrawing) -> Outcome {
         var strokes = original
-        let pens = indices.filter { index in
-            let stroke = original[index]
-            return stroke.ink.inkType != .marker && stroke.mask == nil && stroke.transform.determinant != 0
-        }
+        let pens = indices.filter { canRewrite(original[$0]) }
         let points = pens.map { densePoints(of: original[$0]) }
         let locations = zip(pens, points).map { index, strokePoints -> [CGPoint] in
             let toPage = original[index].transform
