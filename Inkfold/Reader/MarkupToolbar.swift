@@ -321,9 +321,12 @@ struct ToolStylePopover: View {
             if tool == .pen {
                 PenFontPicker(session: session)
                 Toggle("Tidy as I write", isOn: $session.tidiesAsYouWrite)
-                Text("When you pause, new handwriting is tidied at the angle you wrote it. Undo brings your original back.")
+                Text("New handwriting is tidied at the angle you wrote it. Undo brings your original back.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                if session.changesWriting {
+                    WritingChangePicker(session: session)
+                }
             } else if tool == .highlighter {
                 Toggle("Snap to text", isOn: $session.snapsToText)
                 Text("A stroke across printed words becomes a real highlight. On scans it stays freehand.")

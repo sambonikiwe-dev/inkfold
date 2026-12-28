@@ -15,6 +15,17 @@ enum PenFontWriter {
         let replaced: [PKStroke]
         let kept: [PKStroke]
         var size: Double?
+        var text = ""
+        var read: Set<Date> = []
+        var isHeld = false
+    }
+
+    /// What surrounds a single word: the ink before it, which helps to read it, and
+    /// the text around it. `after` is nil while the next word isn't known yet.
+    struct WordPlace {
+        let context: Set<Date>
+        let before: String
+        let after: String?
     }
 
     /// Font letters are finer than handwriting, so their pen is too.
@@ -27,6 +38,7 @@ enum PenFontWriter {
         in font: PenFont,
         size lastSize: Double? = nil,
         page: CGRect,
+        place: WordPlace? = nil,
         reading read: ([PKStroke], Double, Double) async -> [ReadWord] = HandwritingReader.read
     ) async -> Outcome {
         let nothing = Outcome(drawing: drawing, added: [], replaced: [], kept: [])
@@ -35,19 +47,28 @@ enum PenFontWriter {
         let near = InkTidy.strokes(in: drawing, near: dates).filter { InkTidy.canRewrite(ink[$0]) }
         let new = Set(near.indices.filter { dates.contains(ink[near[$0]].path.creationDate) })
         guard !new.isEmpty else { return nothing }
+        let context = near.filter { place?.context.contains(ink[$0].path.creationDate) == true }
         let runs = WritingRun.find(in: near.map { finePoints(of: ink[$0]) }, new: new, page: page)
 
         var written: [Int: [PKStroke]] = [:]
         var removed = Set<Int>()
         var kept = Set<Int>()
         var size = lastSize
+        var texts: [String] = []
+        var seen = Set<Date>()
         for run in runs {
-            let words = await read(run.strokes.map { ink[near[$0]] }, run.angle, run.letterHeight).map { word in
+            let own = run.strokes.map { near[$0] }
+            let words = await read((context + own).map { ink[$0] }, run.angle, run.letterHeight).filter { word in
+                context.isEmpty || (word.start + word.end) / 2 > run.start
+            }.map { word in
                 word.isClear && book.words(in: word.text) == nil
                     ? ReadWord(text: word.text, start: word.start, end: word.end, isClear: false)
                     : word
             }
-            guard isPlainText(words.map(\.text).joined(separator: " ")) else { continue }
+            let text = words.map(\.text).joined(separator: " ")
+            texts.append(text)
+            seen.formUnion(own.map { ink[$0].path.creationDate })
+            guard place.map({ isPlainText(text, in: $0) }) ?? isPlainText(text) else { continue }
             for part in run.parts(reading: words) {
                 let indices = part.run.strokes.map { near[$0] }.sorted()
                 let originals = indices.map { ink[$0] }
@@ -57,10 +78,17 @@ enum PenFontWriter {
                 size = nextSize
                 written[indices[0]] = strokes(along: paths, colour: originals[0].ink.color, width: penWidth(of: originals, letterHeight: nextSize))
                 removed.formUnion(indices)
-                kept.formUnion(run.strokes.map { near[$0] })
+                kept.formUnion(own)
             }
         }
-        guard !removed.isEmpty else { return nothing }
+        var outcome = nothing
+        outcome.text = texts.joined(separator: " ")
+        outcome.read = seen
+        if let place, place.after == nil, needsNextWord(outcome.text, after: place.before) {
+            outcome.isHeld = true
+            return outcome
+        }
+        guard !removed.isEmpty else { return outcome }
         let result = ink.indices.flatMap { index in
             written[index] ?? (removed.contains(index) ? [] : [ink[index]])
         }
@@ -69,11 +97,13 @@ enum PenFontWriter {
             added: written.values.flatMap { $0 },
             replaced: removed.map { ink[$0] },
             kept: kept.subtracting(removed).map { ink[$0] },
-            size: size
+            size: size,
+            text: outcome.text,
+            read: seen
         )
     }
 
-    private static func finePoints(of stroke: PKStroke) -> [CGPoint] {
+    static func finePoints(of stroke: PKStroke) -> [CGPoint] {
         stroke.path.interpolatedPoints(by: .distance(1.5)).map { $0.location.applying(stroke.transform) }
     }
 
@@ -82,7 +112,24 @@ enum PenFontWriter {
     static func isPlainText(_ text: String) -> Bool {
         let letters = text.filter(\.isLetter).count
         let marks = text.filter { !$0.isWhitespace }.count
-        return letters >= 2 && 2 * letters > marks && !text.contains { "=+×÷<>^√∑∫±≈≤≥→←|\\".contains($0) }
+        return letters >= 2 && 2 * letters > marks && !hasFormulaSigns(text)
+    }
+
+    private static func hasFormulaSigns(_ text: String) -> Bool {
+        text.contains { "=+×÷<>^√∑∫±≈≤≥→←|\\".contains($0) }
+    }
+
+    /// Whether a single word is part of ordinary text, going by its line so far.
+    private static func isPlainText(_ word: String, in place: WordPlace) -> Bool {
+        let line = [place.before, word, place.after ?? ""].joined(separator: " ")
+        return !hasFormulaSigns(line) && (isPlainText(word) || isPlainText(line))
+    }
+
+    /// Numbers and lone letters could start a sum, so they wait for what follows.
+    private static func needsNextWord(_ word: String, after before: String) -> Bool {
+        let letters = word.filter(\.isLetter)
+        guard letters.count < 2, word.contains(where: { $0.isLetter || $0.isNumber }) else { return false }
+        return !(["a", "I"].contains(letters) && !word.contains(where: \.isNumber) && isPlainText(before))
     }
 
     /// The width to draw with: finer than the writing, within what suits its size.

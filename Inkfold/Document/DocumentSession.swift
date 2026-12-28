@@ -146,7 +146,14 @@ final class DocumentSession: ObservableObject, Identifiable {
     /// The letter height the pen font last wrote at in this document.
     var penFontSize: Double?
     var activePenFont: PenFont? { writesInPenFont ? penFont : nil }
-    var changesWritingOnPause: Bool { tidiesAsYouWrite || writesInPenFont }
+    var changesWriting: Bool { tidiesAsYouWrite || writesInPenFont }
+    /// Whether writing changes word by word, or once the pen pauses.
+    @Published var changesWordByWord: Bool {
+        didSet {
+            autoTidy.cancel()
+            Preferences.changesWordByWord = changesWordByWord
+        }
+    }
     @Published var recolourIndex = 0
     @Published var notice: String?
     @Published var excerptDraft: ExcerptDraft?
@@ -208,6 +215,7 @@ final class DocumentSession: ObservableObject, Identifiable {
         writesInPenFont = Preferences.writesInPenFont
         penFont = Preferences.penFont
         tidiesAsYouWrite = Preferences.tidiesAsYouWrite
+        changesWordByWord = Preferences.changesWordByWord
         openedFrom = FileSource.knownPlace(path: file.url.path, appContainerPath: NSHomeDirectory())
         copyState = FileSource.isLocalCopy(path: file.url.path, appContainerPath: NSHomeDirectory()) ? .localOnly : .original
         overlayProvider.session = self
@@ -1128,6 +1136,7 @@ enum Preferences {
     private static let writesInPenFontKey = "writesInPenFont"
     private static let penFontKey = "penFont"
     private static let autoTidyKey = "tidiesAsYouWrite"
+    private static let wordByWordKey = "changesWordByWord"
     private static let drawingTipKey = "drawingTipShows"
 
     static var palette: ToolPalette {
@@ -1164,6 +1173,11 @@ enum Preferences {
     static var tidiesAsYouWrite: Bool {
         get { UserDefaults.standard.bool(forKey: autoTidyKey) }
         set { UserDefaults.standard.set(newValue, forKey: autoTidyKey) }
+    }
+
+    static var changesWordByWord: Bool {
+        get { UserDefaults.standard.bool(forKey: wordByWordKey) }
+        set { UserDefaults.standard.set(newValue, forKey: wordByWordKey) }
     }
 
     static var writesInPenFont: Bool {

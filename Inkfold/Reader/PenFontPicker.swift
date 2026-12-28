@@ -16,7 +16,7 @@ struct PenFontPicker: View {
                 }
             }
         }
-        Text("When you pause, words Inkfold can read are rewritten in the font. Undo brings your writing back.")
+        Text("Words Inkfold can read are rewritten in the font. Undo brings your writing back.")
             .font(.footnote)
             .foregroundStyle(.secondary)
     }
@@ -47,6 +47,24 @@ struct PenFontPicker: View {
         .buttonStyle(.plain)
         .accessibilityLabel(font.title)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+}
+
+/// When handwriting changes, for both the font and tidying.
+struct WritingChangePicker: View {
+    @ObservedObject var session: DocumentSession
+
+    var body: some View {
+        Picker("Change my writing", selection: $session.changesWordByWord) {
+            Text("When I pause").tag(false)
+            Text("Word by word").tag(true)
+        }
+        .pickerStyle(.segmented)
+        Text(session.changesWordByWord
+            ? "Each word changes once you start the next one. The last one changes when the pen rests."
+            : "Everything you just wrote changes when the pen rests for a second.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
     }
 }
 
