@@ -6,6 +6,7 @@ import UIKit
 /// through the responder chain.
 final class ReaderContainerView: UIView {
     let pdfView = PDFView()
+    var onLayout: (() -> Void)?
     private let sessionUndoManager: UndoManager
 
     init(undoManager: UndoManager) {
@@ -28,6 +29,12 @@ final class ReaderContainerView: UIView {
     }
 
     override var undoManager: UndoManager? { sessionUndoManager }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        pdfView.layoutIfNeeded()
+        onLayout?()
+    }
 }
 
 struct PDFReaderView: UIViewRepresentable {
@@ -44,10 +51,11 @@ struct PDFReaderView: UIViewRepresentable {
         pdfView.displayMode = .singlePageContinuous
         pdfView.displayDirection = .vertical
         pdfView.pageShadowsEnabled = true
-        pdfView.autoScales = true
         pdfView.backgroundColor = .secondarySystemBackground
         pdfView.document = session.engine.document
         session.pdfView = pdfView
+        session.zoom.attach(to: pdfView)
+        container.onLayout = { [weak session] in session?.zoom.refresh() }
 
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
         tap.delegate = context.coordinator
@@ -64,6 +72,7 @@ struct PDFReaderView: UIViewRepresentable {
 
         let guardGesture = WritingTouchGuard()
         guardGesture.isWriting = { [weak session] in session?.tool.drawsInk ?? false }
+        guardGesture.scrollingFingers = { [weak session] in session?.scrollingFingers ?? 1 }
         pdfView.addGestureRecognizer(guardGesture)
 
         let pencil = UIPencilInteraction()
@@ -74,6 +83,7 @@ struct PDFReaderView: UIViewRepresentable {
         session.applyToolToOverlays()
         let startIndex = session.currentPageIndex
         DispatchQueue.main.async {
+            session.zoom.refresh()
             if let page = session.engine.document.page(at: startIndex) {
                 pdfView.go(to: page)
             }

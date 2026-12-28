@@ -20,8 +20,9 @@ enum HighlightReader {
             .enumerated()
             .flatMap { self.lines(of: $0.element, order: $0.offset) }
         guard !lines.isEmpty else { return [] }
+        let shownText = ShownText()
         return HighlightGrouping.passages(in: lines).compactMap { passage in
-            let text = PassageText.joined(passage.map { self.text(in: lines[$0].rect, on: page) })
+            let text = PassageText.joined(passage.map { self.text(in: lines[$0].rect, on: page, shownText) })
             return text.isEmpty ? nil : FoundHighlight(pageIndex: pageIndex, text: text)
         }
     }
@@ -51,7 +52,7 @@ enum HighlightReader {
         }
     }
 
-    private static func text(in box: CGRect, on page: PDFPage) -> String {
-        page.selection(for: box.insetBy(dx: 0, dy: box.height * 0.25))?.string ?? ""
+    private static func text(in box: CGRect, on page: PDFPage, _ shownText: ShownText) -> String {
+        shownText.words(in: box.insetBy(dx: 0, dy: box.height * 0.25), on: page) ?? ""
     }
 }

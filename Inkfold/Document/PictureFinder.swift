@@ -2,12 +2,16 @@ import CoreGraphics
 import InkfoldCore
 import PDFKit
 
-/// Finds the pictures and drawn shapes on a page by reading its content, so
-/// writing space can open around them. Boxes are in the page's display space.
+/// Reads a page's content, in display space: its pictures and drawn shapes, the
+/// rules of added lines, the windows content is clipped to, and where each run
+/// of text that shows begins.
 enum PictureFinder {
     struct Found: Equatable {
         var images: [CGRect] = []
         var shapes: [CGRect] = []
+        var rules: [CGRect] = []
+        var windows: [CGRect] = []
+        var texts: [CGPoint] = []
     }
 
     static func find(on page: PDFPage) -> Found {
@@ -17,7 +21,10 @@ enum PictureFinder {
         let mapper = page.inkfoldMapper
         return Found(
             images: reader.images.map { mapper.toDisplay($0) },
-            shapes: reader.shapes.map { mapper.toDisplay($0) }
+            shapes: reader.shapes.map { mapper.toDisplay($0) },
+            rules: reader.rules.map { mapper.toDisplay($0) },
+            windows: reader.windows.map { mapper.toDisplay($0) },
+            texts: reader.texts.map { mapper.toDisplay($0) }
         )
     }
 }
@@ -28,10 +35,17 @@ private final class ContentReader {
     private struct State {
         var matrix = CGAffineTransform.identity
         var clip: CGRect
+        var stroke: [CGFloat] = []
     }
 
     private(set) var images: [CGRect] = []
     private(set) var shapes: [CGRect] = []
+    private(set) var rules: [CGRect] = []
+    private(set) var windows: [CGRect] = []
+    private(set) var texts: [CGPoint] = []
+    private var textMatrix = CGAffineTransform.identity
+    private var lineMatrix = CGAffineTransform.identity
+    private var leading: CGFloat = 0
     private var state: State
     private var saved: [State] = []
     private var path = CGRect.null
@@ -71,11 +85,32 @@ private final class ContentReader {
         CGPDFOperatorTableSetCallback(table, "v") { scanner, info in ContentReader.reader(info)?.addPoints(2, scanner) }
         CGPDFOperatorTableSetCallback(table, "y") { scanner, info in ContentReader.reader(info)?.addPoints(2, scanner) }
         CGPDFOperatorTableSetCallback(table, "re") { scanner, info in ContentReader.reader(info)?.addRectangle(scanner) }
-        for name in ["S", "s", "f", "F", "f*", "B", "B*", "b", "b*"] {
+        for name in ["f", "F", "f*", "B", "B*", "b", "b*"] {
             CGPDFOperatorTableSetCallback(table, name) { _, info in ContentReader.reader(info)?.paintPath() }
+        }
+        for name in ["S", "s"] {
+            CGPDFOperatorTableSetCallback(table, name) { _, info in ContentReader.reader(info)?.strokePath() }
+        }
+        for name in ["SC", "SCN", "RG"] {
+            CGPDFOperatorTableSetCallback(table, name) { scanner, info in ContentReader.reader(info)?.setStroke(scanner) }
         }
         for name in ["W", "W*"] {
             CGPDFOperatorTableSetCallback(table, name) { _, info in ContentReader.reader(info)?.clipsToPath = true }
+        }
+        CGPDFOperatorTableSetCallback(table, "BT") { _, info in ContentReader.reader(info)?.startText(.identity) }
+        CGPDFOperatorTableSetCallback(table, "Tm") { scanner, info in ContentReader.reader(info)?.setTextMatrix(scanner) }
+        CGPDFOperatorTableSetCallback(table, "Td") { scanner, info in ContentReader.reader(info)?.moveLine(scanner, setsLeading: false) }
+        CGPDFOperatorTableSetCallback(table, "TD") { scanner, info in ContentReader.reader(info)?.moveLine(scanner, setsLeading: true) }
+        CGPDFOperatorTableSetCallback(table, "TL") { scanner, info in ContentReader.reader(info)?.setLeading(scanner) }
+        CGPDFOperatorTableSetCallback(table, "T*") { _, info in ContentReader.reader(info)?.nextLine() }
+        for name in ["Tj", "TJ"] {
+            CGPDFOperatorTableSetCallback(table, name) { _, info in ContentReader.reader(info)?.showText() }
+        }
+        for name in ["'", "\""] {
+            CGPDFOperatorTableSetCallback(table, name) { _, info in
+                ContentReader.reader(info)?.nextLine()
+                ContentReader.reader(info)?.showText()
+            }
         }
         CGPDFOperatorTableSetCallback(table, "n") { _, info in ContentReader.reader(info)?.endPath() }
         CGPDFOperatorTableSetCallback(table, "sh") { _, info in ContentReader.reader(info)?.paintClip() }
@@ -135,8 +170,54 @@ private final class ContentReader {
         endPath()
     }
 
+    private func strokePath() {
+        if PageFactory.isRuleColour(state.stroke), !path.isNull, let shown = visible(path.insetBy(dx: -0.25, dy: -0.25)) {
+            rules.append(shown)
+        }
+        paintPath()
+    }
+
+    private func startText(_ matrix: CGAffineTransform) {
+        textMatrix = matrix
+        lineMatrix = matrix
+    }
+
+    private func setTextMatrix(_ scanner: CGPDFScannerRef) {
+        if let values = numbers(6, scanner) {
+            startText(Self.matrix(values))
+        }
+    }
+
+    private func moveLine(_ scanner: CGPDFScannerRef, setsLeading: Bool) {
+        guard let values = numbers(2, scanner) else { return }
+        if setsLeading {
+            leading = -values[1]
+        }
+        startText(CGAffineTransform(translationX: values[0], y: values[1]).concatenating(lineMatrix))
+    }
+
+    private func setLeading(_ scanner: CGPDFScannerRef) {
+        leading = numbers(1, scanner)?.first ?? leading
+    }
+
+    private func nextLine() {
+        startText(CGAffineTransform(translationX: 0, y: -leading).concatenating(lineMatrix))
+    }
+
+    private func showText() {
+        let start = CGPoint.zero.applying(textMatrix).applying(state.matrix)
+        if state.clip.contains(start) {
+            texts.append(start)
+        }
+    }
+
+    private func setStroke(_ scanner: CGPDFScannerRef) {
+        state.stroke = numbers(3, scanner) ?? []
+    }
+
     private func endPath() {
         if clipsToPath {
+            windows.append(path)
             state.clip = state.clip.intersection(path)
         }
         path = .null

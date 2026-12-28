@@ -124,7 +124,7 @@ final class InkfoldUITests: XCTestCase {
 
     func testAddingSpaceKeepsThePageCount() {
         let app = openSample()
-        press(app.buttons["Add writing space"])
+        press(app.buttons["Add or remove writing space"])
         XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 10), "No way to back out of adding space. Screen:\n\(app.debugDescription)")
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.55)).tap()
         XCTAssertTrue(app.buttons["Add 5 more lines"].waitForExistence(timeout: 10), "Tapping the page didn't add space. Screen:\n\(app.debugDescription)")
@@ -134,6 +134,62 @@ final class InkfoldUITests: XCTestCase {
         openPages(app)
         XCTAssertTrue(app.staticTexts["Page 2"].exists)
         XCTAssertFalse(app.staticTexts["Page 3"].exists)
+    }
+
+    func testAddedLinesCanBePickedLaterAndRemoved() {
+        let app = openSample()
+        let spot = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.55))
+        press(app.buttons["Add or remove writing space"])
+        spot.tap()
+        XCTAssertTrue(app.buttons["Remove lines"].waitForExistence(timeout: 10), "New lines can't be removed. Screen:\n\(app.debugDescription)")
+        app.buttons.matching(identifier: "Done").allElementsBoundByIndex.last?.tap()
+        XCTAssertTrue(app.buttons["Remove lines"].waitForNonExistence(timeout: 10))
+
+        press(app.buttons["Add or remove writing space"])
+        let lines = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.25))
+        lines.tap()
+        XCTAssertTrue(app.staticTexts["Added 5 lines"].waitForExistence(timeout: 10), "Tapping added lines didn't pick them. Screen:\n\(app.debugDescription)")
+        press(app.buttons["Remove lines"])
+        let removed = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Removed 5 lines'")).firstMatch
+        XCTAssertTrue(removed.waitForExistence(timeout: 10), "The lines weren't removed. Screen:\n\(app.debugDescription)")
+    }
+
+    /// The zoom level in the top bar, as a percentage of the page's full width.
+    private func zoomLevel(_ app: XCUIApplication) -> Int {
+        let menu = app.buttons["Zoom"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "No zoom level in the bar. Screen:\n\(app.debugDescription)")
+        let shown = (menu.value as? String) ?? ""
+        return Int(shown.filter(\.isNumber)) ?? 0
+    }
+
+    /// The spread is wide because iPadOS ignores a zoom until the fingers are well
+    /// apart. Tapping the tool that is already on would open its colours instead.
+    func testTwoFingersZoomInEveryTool() {
+        let app = openSample()
+        XCTAssertEqual(zoomLevel(app), 100)
+        let page = app.scrollViews.element(boundBy: app.scrollViews.count - 1)
+        XCTAssertTrue(app.buttons["Pen"].isSelected)
+        for name in ["Pen", "Highlighter", "Underline", "Eraser", "Lasso", "Select text", "Sticky note"] {
+            if name != "Pen" {
+                press(app.buttons[name])
+            }
+            let before = zoomLevel(app)
+            page.pinch(withScale: 4, velocity: 4)
+            let zoomed = zoomLevel(app)
+            XCTAssertGreaterThan(zoomed, before, "Couldn't zoom in with \(name)")
+            page.pinch(withScale: 0.4, velocity: -2)
+            XCTAssertLessThan(zoomLevel(app), zoomed, "Couldn't zoom out with \(name)")
+        }
+    }
+
+    func testTheZoomMenuStepsInAndOut() {
+        let app = openSample()
+        press(app.buttons["Zoom"])
+        choose(app.buttons["Zoom in"])
+        choose(app.buttons["Zoom in"])
+        XCTAssertTrue(app.buttons["Fit page width"].exists, "The zoom menu closed after one step")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.8)).tap()
+        XCTAssertEqual(zoomLevel(app), 150)
     }
 
     func testToolBarFloatsAtTheTopWithFullSizeButtons() {

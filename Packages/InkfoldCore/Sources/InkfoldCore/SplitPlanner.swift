@@ -88,14 +88,15 @@ public enum SplitPlanner {
     }
 }
 
-/// A band of writing space opened inside one page. Content above the band stays
-/// where it is, content below moves down by the band's height, and the page grows
-/// to fit. Pieces use the same coordinates as `SplitOutput`.
+/// A band of writing space opened inside one page or taken out of it. Content
+/// below moves by the band's height and the page grows or shrinks to fit. Pieces
+/// use `SplitOutput`'s coordinates, and `removedArea` is what a removal drops.
 public struct GapPlan: Equatable {
     public var pageBox: CGRect
     public var rotation: Int
     public var pieces: [SplitOutput]
     public var writingArea: CGRect
+    public var removedArea: CGRect?
 
     public var mapper: PageSpaceMapper { PageSpaceMapper(pageBox: pageBox, rotation: rotation) }
 }
@@ -228,7 +229,7 @@ public enum GapPlanner {
         return result
     }
 
-    private static func piece(old: PageSpaceMapper, new: PageSpaceMapper, region: CGRect, shift: Double, writingArea: CGRect) -> SplitOutput {
+    static func piece(old: PageSpaceMapper, new: PageSpaceMapper, region: CGRect, shift: Double, writingArea: CGRect) -> SplitOutput {
         let move = old.pdfToDisplay
             .concatenating(PlaneTransform.translation(x: 0, y: shift))
             .concatenating(new.displayToPDF)

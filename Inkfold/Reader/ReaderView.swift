@@ -72,6 +72,12 @@ struct ReaderView: View {
         .alert(session.notice ?? "", isPresented: noticeShown) {
             Button("OK", role: .cancel) {}
         }
+        .alert("Remove what's written in these lines too?", isPresented: $session.asksToRemoveWriting) {
+            Button("Remove lines and writing", role: .destructive) { session.removeSpaceAndWriting() }
+            Button("Keep lines", role: .cancel) {}
+        } message: {
+            Text("These lines have handwriting, a note or a highlight in them, and it goes with the lines. Undo brings everything back.")
+        }
         .sheet(item: $session.noteDraft) { draft in
             NoteEditorSheet(
                 draft: draft,
@@ -147,7 +153,7 @@ struct ReaderView: View {
             } label: {
                 Image(systemName: "text.append")
             }
-            .accessibilityLabel("Add writing space")
+            .accessibilityLabel("Add or remove writing space")
             Button {
                 session.undoManager.undo()
             } label: {
@@ -175,6 +181,7 @@ struct ReaderView: View {
             }
             .accessibilityLabel("Search")
             if isRegular {
+                ZoomMenu(zoom: session.zoom)
                 Button {
                     showsJump = true
                 } label: {
@@ -192,6 +199,7 @@ struct ReaderView: View {
             }
             Menu {
                 if !isRegular {
+                    ZoomButtons(zoom: session.zoom)
                     Button {
                         showsJump = true
                     } label: {

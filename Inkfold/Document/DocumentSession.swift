@@ -38,12 +38,14 @@ enum CopyState: Equatable {
     case savedBack(String)
 }
 
-/// Where adding writing space inside a page stands: off, waiting for a tap on
-/// the spot, or just added and still able to grow.
+/// Where changing the writing space inside a page stands: off, waiting for a tap
+/// on a spot or on lines added earlier, showing the lines picked, which can grow
+/// or go, or just removed.
 enum SpacePlacement: Equatable {
     case idle
     case choosing
     case added(pageIndex: Int, endY: CGFloat, lines: Int)
+    case removed(lines: Int)
 }
 
 /// The highlight made last, kept so its text can be tagged to a theme for as
@@ -72,6 +74,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     let undoManager = UndoManager()
     let overlayProvider = InkOverlayProvider()
     let thumbnailChanges = ThumbnailChanges()
+    let zoom = ReaderZoom()
     weak var pdfView: PDFView?
 
     @Published private(set) var saveState: SaveState = .saved
@@ -142,7 +145,10 @@ final class DocumentSession: ObservableObject, Identifiable {
     }
     @Published private(set) var copyState: CopyState
     @Published private(set) var spacePlacement: SpacePlacement = .idle
-    private var spaceColumn: (range: ClosedRange<Double>, end: Double)?
+    @Published var asksToRemoveWriting = false
+    private var selectedSpace: AddedSpace?
+    private var knownSpaces: [ObjectIdentifier: [AddedSpace]] = [:]
+    private let shownText = ShownText()
     @Published private(set) var lastHighlight: LastHighlight?
 
     private let file: DocumentFile
@@ -217,16 +223,50 @@ final class DocumentSession: ObservableObject, Identifiable {
             drawingPolicy: allowsFingerDrawing ? .anyInput : .pencilOnly,
             mode: mode
         )
+        overlay.outline(spacesToShow(on: overlay.page), filled: spacePlacement == .choosing)
+    }
+
+    /// The added lines to point out on a page: all of them while you choose a
+    /// spot, and then the ones you picked.
+    private func spacesToShow(on page: PDFPage) -> [CGRect] {
+        switch spacePlacement {
+        case .choosing:
+            return spaces(on: page).map { shownArea(of: $0, on: page) }
+        case .added(let index, _, _):
+            guard let selectedSpace, engine.document.page(at: index) === page else { return [] }
+            return [shownArea(of: selectedSpace, on: page)]
+        case .idle, .removed:
+            return []
+        }
+    }
+
+    private func spaces(on page: PDFPage) -> [AddedSpace] {
+        let key = ObjectIdentifier(page)
+        if let known = knownSpaces[key] {
+            return known
+        }
+        let found = page.addedSpaces
+        knownSpaces[key] = found
+        return found
+    }
+
+    /// Where added lines show now, even if the page was turned since.
+    private func shownArea(of space: AddedSpace, on page: PDFPage) -> CGRect {
+        let added = PageSpaceMapper(pageBox: page.bounds(for: .cropBox), rotation: space.rotation)
+        return page.inkfoldMapper.toDisplay(added.toPDF(space.area))
     }
 
     func applyToolToOverlays() {
         overlayProvider.visibleOverlays.forEach(configure)
         pdfView?.isInMarkupMode = tool.drawsInk
-        pdfView?.inkfoldScrollView?.panGestureRecognizer.minimumNumberOfTouches = tool.drawsInk && allowsFingerDrawing ? 2 : 1
+        pdfView?.inkfoldScrollView?.panGestureRecognizer.minimumNumberOfTouches = scrollingFingers
         if tool != .textMarkup {
             pdfView?.clearSelection()
         }
     }
+
+    /// How many fingers it takes to scroll. One finger draws when that is on.
+    var scrollingFingers: Int { tool.drawsInk && allowsFingerDrawing ? 2 : 1 }
 
     func handlePencilGesture(isSqueeze: Bool) {
         let chosen = isSqueeze ? squeezeAction : doubleTapAction
@@ -321,10 +361,14 @@ final class DocumentSession: ObservableObject, Identifiable {
             return passage
         }
         guard TextSnap.isMarkingStroke(bounds),
-              let found = page.selection(for: TextSnap.searchArea(for: bounds, mark: mark)) else { return nil }
+              let found = page.selection(for: TextSnap.searchArea(for: bounds, mark: mark)).flatMap(onlyShown) else { return nil }
         let lines = found.selectionsByLine().filter { !($0.string ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
         guard let index = TextSnap.markedLine(in: lines.map { $0.bounds(for: page) }, stroke: bounds, mark: mark) else { return nil }
         return lines[index]
+    }
+
+    private func onlyShown(_ selection: PDFSelection) -> PDFSelection? {
+        shownText.shown(selection, in: engine.document)
     }
 
     /// Every printed line beside or under a stroke that runs down the page, as
@@ -332,7 +376,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     private func passage(markedBy stroke: CGRect, on page: PDFPage) -> PDFSelection? {
         let box = page.bounds(for: .cropBox)
         let band = CGRect(x: box.minX, y: stroke.minY - 6, width: box.width, height: stroke.height + 12)
-        guard let found = page.selection(for: band) else { return nil }
+        guard let found = page.selection(for: band).flatMap(onlyShown) else { return nil }
         let lines = found.selectionsByLine().filter { !($0.string ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
         guard let covered = TextSnap.passageLines(in: lines.map { $0.bounds(for: page) }, stroke: stroke) else { return nil }
         let result = PDFSelection(document: engine.document)
@@ -363,7 +407,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     }
 
     func applyTextMarkup(_ kind: TextMarkupKind) {
-        guard let pdfView, let selection = pdfView.currentSelection, !(selection.string ?? "").isEmpty else { return }
+        guard let pdfView, let selection = pdfView.currentSelection.flatMap(onlyShown), !(selection.string ?? "").isEmpty else { return }
         let colour = kind == .highlight ? palette.colour(for: .highlighter) : palette.colour(for: .pen)
         let added = engine.addTextMarkup(kind, selection: selection, color: colour.uiColor)
         guard !added.isEmpty else { return }
@@ -378,7 +422,7 @@ final class DocumentSession: ObservableObject, Identifiable {
 
     /// Highlights the selected text and opens it for tagging as a research excerpt.
     func tagSelection() {
-        guard let pdfView, let selection = pdfView.currentSelection,
+        guard let pdfView, let selection = pdfView.currentSelection.flatMap(onlyShown),
               let text = selection.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty,
               let page = selection.pages.first else { return }
         let pageIndex = engine.document.index(for: page)
@@ -482,7 +526,14 @@ final class DocumentSession: ObservableObject, Identifiable {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return [] }
         let matches = engine.document.findString(query, withOptions: [.caseInsensitive, .diacriticInsensitive])
-        return matches.prefix(300).compactMap { selection in
+        var places: Set<String> = []
+        var shown: [PDFSelection] = []
+        for match in matches where shown.count < 300 && onlyShown(match) != nil {
+            if places.insert(shownText.place(of: match)).inserted {
+                shown.append(match)
+            }
+        }
+        return shown.compactMap { selection in
             guard let page = selection.pages.first else { return nil }
             let context = (selection.copy() as? PDFSelection) ?? selection
             context.extend(atStart: 40)
@@ -604,8 +655,10 @@ final class DocumentSession: ObservableObject, Identifiable {
         editPages { $0.insertBlankPage(style: style, at: index, sizedLike: reference) }
     }
 
-    /// Waits for a tap on the spot where five ruled lines should open up.
+    /// Waits for a tap on the spot where five ruled lines should open up, or on
+    /// lines added earlier to change them.
     func beginAddingSpace() {
+        knownSpaces.removeAll()
         spacePlacement = .choosing
         applyToolToOverlays()
     }
@@ -619,8 +672,23 @@ final class DocumentSession: ObservableObject, Identifiable {
         guard let pdfView, let page = pdfView.page(for: viewPoint, nearest: true) else { return }
         let index = engine.document.index(for: page)
         guard index != NSNotFound else { return }
-        let display = page.inkfoldMapper.toDisplay(pdfView.convert(viewPoint, to: page))
-        addSpace(onPage: index, atDisplayY: display.y, displayX: display.x)
+        chooseSpace(onPage: index, at: page.inkfoldMapper.toDisplay(pdfView.convert(viewPoint, to: page)))
+    }
+
+    /// Picks the added lines at a spot on the page, or adds lines there if there are none.
+    func chooseSpace(onPage index: Int, at point: CGPoint) {
+        guard let page = engine.document.page(at: index) else { return }
+        if let space = spaces(on: page).first(where: { shownArea(of: $0, on: page).contains(point) }) {
+            select(space, onPage: index)
+        } else {
+            addSpace(onPage: index, atDisplayY: point.y, displayX: point.x)
+        }
+    }
+
+    private func select(_ space: AddedSpace, onPage index: Int) {
+        selectedSpace = space
+        spacePlacement = .added(pageIndex: index, endY: space.area.maxY, lines: space.lines)
+        applyToolToOverlays()
     }
 
     /// Opens five ruled lines at `displayY` on the page, moved below any printed
@@ -629,10 +697,11 @@ final class DocumentSession: ObservableObject, Identifiable {
     func addSpace(onPage index: Int, atDisplayY displayY: CGFloat, displayX: CGFloat? = nil) {
         guard let page = engine.document.page(at: index) else { return }
         let size = page.inkfoldMapper.displaySize
-        let lines = textLines(on: page)
+        let lines = page.printedLines
+        let spaces = page.addedSpaces.filter { $0.rotation == page.inkfoldMapper.rotation }
         let column = displayX.flatMap { x in
             GapPlanner.column(atX: Double(x), y: Double(displayY), lines: lines, pageWidth: Double(size.width))
-        }
+        }.map { GapPlanner.settle($0, near: Double(displayY), among: spaces) }
         let pageHeight = Double(size.height)
         let found = PictureFinder.find(on: page)
         let images = GapPlanner.pictures(in: found.images, pageHeight: pageHeight)
@@ -642,48 +711,70 @@ final class DocumentSession: ObservableObject, Identifiable {
             return Double(line.maxX) > column.lowerBound && Double(line.minX) < column.upperBound
         }.map { Double($0.minY)...Double($0.maxY) }
         let avoiding = printed + GapPlanner.ranges(ofImages: images, lines: lines, column: column)
+            + GapPlanner.ranges(ofSpaces: spaces, column: column, pageWidth: Double(size.width))
         let y = GapPlanner.snap(Double(displayY), pageHeight: pageHeight, avoiding: avoiding)
-        spaceColumn = column.map { column in
-            (column, GapPlanner.columnEnd(below: y, column: column, lines: lines, pictures: pictures, pageWidth: Double(size.width), pageHeight: pageHeight))
+        let end = column.map { column -> Double in
+            let own = GapPlanner.columnEnd(below: y, column: column, lines: lines, pictures: pictures + spaces.map(\.area), pageWidth: Double(size.width), pageHeight: pageHeight)
+            return GapPlanner.sharedEnd(own, below: y, among: spaces, pageWidth: Double(size.width))
         }
-        insertSpace(onPage: index, atDisplayY: CGFloat(y), lines: GapPlanner.linesPerStep, total: GapPlanner.linesPerStep)
+        insertSpace(onPage: index, atDisplayY: CGFloat(y), column: column, columnEnd: end)
     }
 
-    /// Grows the space just added by another five lines, in the same column.
+    /// Grows the picked lines by another five, in the same column.
     func addMoreSpace() {
-        guard case .added(let index, let endY, let lines) = spacePlacement else { return }
-        insertSpace(onPage: index, atDisplayY: endY, lines: GapPlanner.linesPerStep, total: lines + GapPlanner.linesPerStep)
+        guard case .added(let index, _, _) = spacePlacement, let space = selectedSpace,
+              let page = engine.document.page(at: index) else { return }
+        guard space.rotation == page.inkfoldMapper.rotation else {
+            notice = "Turn the page back to how it was when you added these lines, then add more."
+            return
+        }
+        let isFull = space.spansPage(width: Double(page.inkfoldMapper.displaySize.width))
+        insertSpace(onPage: index, atDisplayY: space.area.maxY, column: isFull ? nil : space.column, columnEnd: isFull ? nil : space.blockEnd)
     }
 
-    private func insertSpace(onPage index: Int, atDisplayY y: CGFloat, lines: Int, total: Int) {
-        let height = CGFloat(GapPlanner.height(forLines: lines))
+    private func insertSpace(onPage index: Int, atDisplayY y: CGFloat, column: ClosedRange<Double>?, columnEnd: Double?) {
+        let height = CGFloat(GapPlanner.height(forLines: GapPlanner.linesPerStep))
         let style = spaceStyle
-        let column = spaceColumn
-        var added = false
-        editPages(keepingViewAt: (index, y)) { engine in
-            added = engine.insertGap(atPage: index, displayY: y, height: height, column: column?.range, columnEnd: column?.end, style: style)
-            return added
+        let added = editOnePage(at: index, showing: y) { engine, ink in
+            engine.insertGap(atPage: index, displayY: y, height: height, column: column, columnEnd: columnEnd, style: style, ink: ink)
         }
-        if added, let column {
-            spaceColumn = (column.range, column.end + Double(height))
+        guard added, let page = engine.document.page(at: index) else {
+            finishAddingSpace()
+            return
         }
-        spacePlacement = added ? .added(pageIndex: index, endY: y + height, lines: total) : .idle
+        let middle = column.map { ($0.lowerBound + $0.upperBound) / 2 } ?? Double(page.inkfoldMapper.displaySize.width) / 2
+        let spot = CGPoint(x: middle, y: Double(y + height / 2))
+        guard let space = spaces(on: page).first(where: { shownArea(of: $0, on: page).contains(spot) }) else {
+            finishAddingSpace()
+            return
+        }
+        select(space, onPage: index)
+    }
+
+    /// Takes the picked lines out, asking first if anything is written in them.
+    func removeSpace() {
+        guard case .added(let index, _, _) = spacePlacement, let space = selectedSpace,
+              let page = engine.document.page(at: index) else { return }
+        if engine.markup(in: space, atPage: index, ink: ink.annotations(for: page)).isEmpty {
+            removeSpaceAndWriting()
+        } else {
+            asksToRemoveWriting = true
+        }
+    }
+
+    func removeSpaceAndWriting() {
+        guard case .added(let index, _, _) = spacePlacement, let space = selectedSpace,
+              let page = engine.document.page(at: index) else { return }
+        let removed = editOnePage(at: index, showing: shownArea(of: space, on: page).minY) { engine, ink in
+            engine.removeSpace(space, atPage: index, ink: ink)
+        }
+        spacePlacement = removed ? .removed(lines: space.lines) : .idle
         applyToolToOverlays()
     }
 
     private var spaceStyle: PaperStyle {
         let chosen = UserDefaults.standard.string(forKey: "newPageStyle").flatMap(PaperStyle.init(rawValue:)) ?? .lined
         return chosen == .cornell ? .lined : chosen
-    }
-
-    private func textLines(on page: PDFPage) -> [CGRect] {
-        guard let text = page.string, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let all = page.selection(for: page.bounds(for: .cropBox)) else { return [] }
-        let mapper = page.inkfoldMapper
-        return all.selectionsByLine().compactMap { line in
-            let rect = mapper.toDisplay(line.bounds(for: page))
-            return rect.height > 0.5 ? rect : nil
-        }
     }
 
     func didSaveBack(to url: URL) {
@@ -716,21 +807,57 @@ final class DocumentSession: ObservableObject, Identifiable {
 
     /// Page edits change which page every stroke sits on, so all ink is written into
     /// the PDF first, then lifted off the edited pages before the view shows them.
-    /// `keepingViewAt` names a page and display y the view should stay on.
-    private func editPages(keepingViewAt anchor: (page: Int, displayY: CGFloat)? = nil, _ edit: (PDFKitEngine) -> Bool) {
-        let shown = anchor == nil ? visibleTop() : nil
+    private func editPages(_ edit: (PDFKitEngine) -> Bool) {
+        let shown = visibleTop()
         ink.settleAll()
         let changed = edit(engine)
         ink.liftAll(in: engine.document)
         undoManager.removeAllActions()
         lastHighlight = nil
+        spacePlacement = .idle
+        knownSpaces.removeAll()
+        shownText.reset()
         pageCount = engine.pageCount
-        currentPageIndex = min(anchor?.page ?? currentPageIndex, max(pageCount - 1, 0))
+        currentPageIndex = min(currentPageIndex, max(pageCount - 1, 0))
         structureVersion += 1
-        reloadPDFView(keepingViewAt: anchor ?? shown)
+        overlayProvider.reset()
+        reloadPDFView(keepingViewAt: shown)
         if changed {
             markEdited()
         }
+    }
+
+    /// Changes one page by building a new one in its place, and makes that
+    /// undoable: the old page, its handwriting and its canvas are all kept, so
+    /// undoing puts back exactly what was there. Other pages aren't touched.
+    private func editOnePage(at index: Int, showing displayY: CGFloat, _ edit: (PDFKitEngine, [PDFAnnotation]) -> Bool) -> Bool {
+        guard let before = engine.document.page(at: index), edit(engine, ink.annotations(for: before)),
+              let after = engine.document.page(at: index), after !== before else { return false }
+        didReplacePage(at: index, showing: displayY)
+        registerPageUndo(replacing: after, with: before, showing: displayY)
+        return true
+    }
+
+    private func registerPageUndo(replacing shown: PDFPage, with other: PDFPage, showing displayY: CGFloat) {
+        undoManager.registerUndo(withTarget: self) { session in
+            let index = session.engine.document.index(for: shown)
+            guard index != NSNotFound, session.engine.replacePage(at: index, with: other) else { return }
+            session.didReplacePage(at: index, showing: displayY)
+            session.registerPageUndo(replacing: other, with: shown, showing: displayY)
+        }
+    }
+
+    private func didReplacePage(at index: Int, showing displayY: CGFloat) {
+        ink.liftAll(in: engine.document)
+        lastHighlight = nil
+        spacePlacement = .idle
+        asksToRemoveWriting = false
+        knownSpaces.removeAll()
+        shownText.reset()
+        currentPageIndex = index
+        structureVersion += 1
+        reloadPDFView(keepingViewAt: (index, displayY))
+        markEdited()
     }
 
     /// The page and display y at the top of the reader, to return to after a reload.
@@ -743,10 +870,12 @@ final class DocumentSession: ObservableObject, Identifiable {
     }
 
     private func reloadPDFView(keepingViewAt anchor: (page: Int, displayY: CGFloat)? = nil) {
-        overlayProvider.reset()
         guard let pdfView else { return }
-        pdfView.document = nil
-        pdfView.document = engine.document
+        let sideways = pdfView.inkfoldScrollView?.contentOffset.x ?? 0
+        zoom.keepZoom {
+            pdfView.document = nil
+            pdfView.document = engine.document
+        }
         if let anchor, let page = engine.document.page(at: anchor.page) {
             pdfView.layoutDocumentView()
             let mapper = page.inkfoldMapper
@@ -754,6 +883,9 @@ final class DocumentSession: ObservableObject, Identifiable {
             pdfView.go(to: PDFDestination(page: page, at: mapper.toPDF(CGPoint(x: 0, y: top))))
         } else if let page = engine.document.page(at: currentPageIndex) {
             pdfView.go(to: page)
+        }
+        if !zoom.isFitting, let scrollView = pdfView.inkfoldScrollView {
+            scrollView.scroll(by: CGPoint(x: sideways - scrollView.contentOffset.x, y: 0))
         }
         applyToolToOverlays()
     }

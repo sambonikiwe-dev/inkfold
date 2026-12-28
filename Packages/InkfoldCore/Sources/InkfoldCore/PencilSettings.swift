@@ -49,25 +49,34 @@ public struct PencilToolSwitch: Equatable {
     }
 }
 
-/// Decides when the page must hold still under the writing hand: while the
-/// Pencil touches the screen, and while a palm-sized touch rests on it.
-public struct ScrollLock: Equatable {
-    public static let palmRadius: Double = 30
+/// Decides how much of the page's movement to hold back under the writing hand.
+/// Fingers and thumbs measure about 20 to 42 points, so a wider touch may be a
+/// resting hand, but two touches can still zoom unless one is hand-sized.
+public enum ScrollLock {
+    public enum Hold: Equatable {
+        case nothing
+        case oneFingerScrolling
+        case everything
+    }
 
-    public private(set) var pencilTouches = 0
-    public private(set) var palmTouches = 0
-
-    public init() {}
+    public static let palmRadius: Double = 45
+    public static let handRadius: Double = 60
 
     public static func isPalm(majorRadius: Double) -> Bool {
         majorRadius >= palmRadius
     }
 
-    public var isLocked: Bool { pencilTouches > 0 || palmTouches > 0 }
-
-    public mutating func pencilDown() { pencilTouches += 1 }
-    public mutating func pencilUp() { pencilTouches = max(pencilTouches - 1, 0) }
-    public mutating func palmDown() { palmTouches += 1 }
-    public mutating func palmUp() { palmTouches = max(palmTouches - 1, 0) }
-    public mutating func reset() { self = ScrollLock() }
+    /// `touchRadii` holds the widest radius seen for each touch that isn't the
+    /// Pencil. While `isZooming`, a finger that flattens doesn't stop the pinch.
+    public static func hold(pencilTouches: Int, touchRadii: [Double], isZooming: Bool = false) -> Hold {
+        if pencilTouches > 0 {
+            return .everything
+        }
+        let wide = touchRadii.filter(isPalm)
+        guard !isZooming, !wide.isEmpty else { return .nothing }
+        if touchRadii.count > 2 || wide.contains(where: { $0 >= handRadius }) {
+            return .everything
+        }
+        return touchRadii.count == 1 ? .oneFingerScrolling : .nothing
+    }
 }

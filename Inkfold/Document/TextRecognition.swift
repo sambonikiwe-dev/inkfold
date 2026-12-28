@@ -81,7 +81,9 @@ enum TextLayerWriter {
         rebuilt.rotation = page.rotation
         for annotation in page.annotations {
             page.removeAnnotation(annotation)
-            rebuilt.addAnnotation(annotation)
+            if !PageComposer.isRecord(annotation) {
+                rebuilt.addAnnotation(annotation)
+            }
         }
         return (rebuilt, source)
     }

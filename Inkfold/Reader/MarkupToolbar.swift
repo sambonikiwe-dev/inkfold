@@ -91,6 +91,8 @@ struct MarkupToolbar: View {
             return AnyView(choosingSpaceControls)
         case .added(_, _, let lines):
             return AnyView(addedSpaceControls(lines: lines))
+        case .removed(let lines):
+            return AnyView(removedSpaceControls(lines: lines))
         case .idle:
             break
         }
@@ -130,7 +132,7 @@ struct MarkupToolbar: View {
 
     private var choosingSpaceControls: some View {
         HStack(spacing: 10) {
-            hint("Tap between paragraphs where you want \(GapPlanner.linesPerStep) lines of space")
+            hint("Tap between paragraphs to add \(GapPlanner.linesPerStep) lines, or tap shaded lines to remove them")
             Button("Cancel") {
                 session.finishAddingSpace()
             }
@@ -139,6 +141,14 @@ struct MarkupToolbar: View {
     }
 
     private func addedSpaceControls(lines: Int) -> some View {
+        ViewThatFits(in: .horizontal) {
+            addedSpaceRow(lines: lines)
+            addedSpaceRow(lines: lines)
+                .labelStyle(.iconOnly)
+        }
+    }
+
+    private func addedSpaceRow(lines: Int) -> some View {
         HStack(spacing: 10) {
             hint("Added \(lines) lines")
             Button {
@@ -149,6 +159,24 @@ struct MarkupToolbar: View {
                     .frame(minHeight: 32)
             }
             .buttonStyle(.bordered)
+            Button(role: .destructive) {
+                session.removeSpace()
+            } label: {
+                Label("Remove lines", systemImage: "trash")
+                    .font(.subheadline)
+                    .frame(minHeight: 32)
+            }
+            .buttonStyle(.bordered)
+            Button("Done") {
+                session.finishAddingSpace()
+            }
+            .buttonStyle(.borderedProminent)
+        }
+    }
+
+    private func removedSpaceControls(lines: Int) -> some View {
+        HStack(spacing: 10) {
+            hint("Removed \(lines) lines. Undo puts them back")
             Button("Done") {
                 session.finishAddingSpace()
             }
