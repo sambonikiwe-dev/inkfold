@@ -64,6 +64,7 @@ struct ResearchBoardView: View {
                 Text("Some tags or notes on this page aren't saved yet.")
             }
         }
+        .unreadableThemesAlert(store)
         .sheet(isPresented: $showsCodebook) {
             if let id = store.currentProjectID {
                 CodebookView(projectID: id)
