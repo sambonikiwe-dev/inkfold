@@ -241,6 +241,26 @@ final class WordRunTests: XCTestCase {
         })
     }
 
+    func testAWordAfterOneWithATailStaysOnTheLine() throws {
+        for (one, two) in [("pig", "house"), ("again", "house"), ("pig", "again"), ("is", "house")] {
+            for drop in [0.0, 3] {
+                let first = MadeUpWriting(seed: 2, shake: 0.15).strokes(one, at: CGPoint(x: 80, y: 400))
+                let end = InkSpan(first.flatMap { $0 }).maxX
+                let second = MadeUpWriting(seed: 3, shake: 0.15).strokes(two, at: CGPoint(x: end + 20, y: 400 + drop))
+                let name = "\(one) \(two) \(drop)"
+                let kept = try XCTUnwrap(WritingRun.word(Set(first.indices), in: first + [second[0]], page: page)).kept(size: 9, after: nil, on: nil)
+                let own = Set(first.count..<first.count + second.count)
+                let word = [MadeUpWriting.penWord(two)]
+                let run = try XCTUnwrap(WritingRun.word(own, before: Set(first.indices), along: kept.angle, in: first + second, page: page))
+                    .fitted(to: word, saying: two, xHeight: 10)
+                let place = try XCTUnwrap(run.set(word[0], xHeight: 10, size: 9, after: kept, on: kept), name).place
+                XCTAssertEqual(place.start.y, 400, accuracy: 4.5, name)
+                XCTAssertEqual(place.end.y, 400, accuracy: 4.5, name)
+                XCTAssertLessThan(InkMath.distance(kept.end, place.start) - abs(kept.end.y - place.start.y), 1.2 * 9, name)
+            }
+        }
+    }
+
     func testAWordKeepsOffTheEndOfAnUnderline() throws {
         let words = self.words(of: "house until", seed: 2, degrees: 0, space: 30)
         let first = try set([words[0]], saying: ["house"])[0]
