@@ -43,6 +43,7 @@ final class WordChanger {
     var read: ([PKStroke], Double, Double) async -> [ReadWord] = HandwritingReader.read
     private weak var page: PDFPage?
     private var places = WrittenWords()
+    private var hand = HandWidth()
     private var words: [Word] = []
     private var seen: Set<Date> = []
     private var arriving: Set<Date> = []
@@ -242,7 +243,8 @@ final class WordChanger {
         let place = PenFontWriter.WordPlace(
             context: Set(context.flatMap { words[$0].ink.map(\.path.creationDate) }),
             before: earlier.compactMap { words[$0].text }.joined(separator: " "),
-            after: textAfter(index)
+            after: textAfter(index),
+            hand: hand
         )
         let oldest = Date(timeIntervalSinceNow: -AutoTidy.memory)
         untidied = untidied.filter { $0 > oldest }
@@ -343,6 +345,9 @@ final class WordChanger {
         let live = Self.byDate(drawing.strokes)
         words[index].state = .settled
         words[index].text = change.written?.text ?? ""
+        if let stretch = change.written?.stretch {
+            hand.learn(stretch)
+        }
         let (removed, added) = change.written.map { settle(index, as: $0, over: live) } ?? ([], [])
         let tidied = settle(change.tidied, over: live)
         guard !removed.isEmpty || !tidied.isEmpty else { return }

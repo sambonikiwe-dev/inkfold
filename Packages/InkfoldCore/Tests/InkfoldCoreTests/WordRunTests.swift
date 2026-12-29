@@ -38,7 +38,7 @@ final class WordRunTests: XCTestCase {
                         let place = InkMath.turned(InkMath.turned(middle, by: -run.angle), by: degrees * .pi / 180)
                         let level = InkMath.turned(CGPoint(x: 80, y: 400), by: degrees * .pi / 180)
                         let drop = Double(place.y - level.y)
-                        if Set(run.strokes) != own || run.letterHeight < 6.5 || run.letterHeight > 16 || abs(drop) > 5 {
+                        if Set(run.strokes) != own || run.letterHeight < 6.5 || run.letterHeight > 13 || abs(drop) > 5 {
                             misses.append(String(format: "\(name): %d of %d, height %.1f, off by %.1f, angle %.2f", run.strokes.count, own.count, run.letterHeight, drop, run.angle))
                         }
                     }
@@ -46,6 +46,38 @@ final class WordRunTests: XCTestCase {
             }
         }
         XCTAssertEqual(misses, [])
+    }
+
+    func testAWordShowsWhetherItsInkIsWideEnough() throws {
+        let letterWidth = MadeUpWriting.penWord("houseuntilhouse").width / 10 / 15
+        for seed in UInt64(1)...6 {
+            let word = MadeUpWriting(seed: seed, shake: 0.15).strokes("house", at: CGPoint(x: 80, y: 400))
+            let run = try XCTUnwrap(WritingRun.word(Set(word.indices), in: word, page: page))
+            let stretch = { (text: String) in run.stretch(to: [MadeUpWriting.penWord(text)], saying: text, xHeight: 10, letterWidth: letterWidth) }
+            XCTAssertEqual(try XCTUnwrap(stretch("house")), 0, accuracy: 0.25)
+            XCTAssertGreaterThan(try XCTUnwrap(stretch("houseuntilhouse")), 0.7)
+            XCTAssertLessThan(try XCTUnwrap(stretch("til")), -0.5)
+            XCTAssertNil(stretch("it"))
+        }
+    }
+
+    func testANarrowHandIsLearnt() {
+        var hand = HandWidth()
+        XCTAssertTrue(hand.fits(0.4))
+        XCTAssertFalse(hand.fits(0.8))
+        [0.5, 0.4, 0.6, -0.4, 0.5].forEach { hand.learn($0) }
+        XCTAssertTrue(hand.fits(0.8))
+        XCTAssertFalse(hand.fits(-0.2))
+    }
+
+    func testAWordTooWideForItsInkComesOutSmaller() throws {
+        let word = MadeUpWriting().strokes("house", at: CGPoint(x: 80, y: 400)).map { stroke in
+            stroke.map { CGPoint(x: 80 + 0.5 * ($0.x - 80), y: $0.y) }
+        }
+        let run = try XCTUnwrap(WritingRun.word(Set(word.indices), in: word, page: page))
+        let fitted = run.fitted(to: [MadeUpWriting.penWord("house")], saying: "house", xHeight: 10)
+        XCTAssertLessThan(fitted.letterHeight, 7)
+        XCTAssertEqual(fitted.base(90), 400, accuracy: 2.5)
     }
 
     func testALongFBelongsToItsWord() throws {

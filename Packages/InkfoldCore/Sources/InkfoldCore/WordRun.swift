@@ -39,19 +39,55 @@ extension WritingRun {
     }
 
     /// This run at the size and height its letters show once it is known what they
-    /// say: `words` stretched over the ink from top to bottom. A run measured on a
-    /// whole line stays as it is unless it is clearly off.
+    /// say: `words` as large as the ink is tall, or smaller if they would be much wider
+    /// than it. A run measured on a whole line stays as it is unless it is clearly off.
     public func fitted(to words: [PenWord], saying text: String, xHeight: Double) -> WritingRun {
+        guard let ink = inked(words, saying: text, xHeight: xHeight) else { return self }
+        let height = min(ink.height, largest(words, saying: text, xHeight: xHeight, tall: ink.height))
+        let isClose = abs(log(height / letterHeight)) < 0.35 && abs(base((start + end) / 2) - ink.baseline) < 0.35 * height
+        guard isRough || !isClose else { return self }
+        return WritingRun(angle: angle, letterHeight: height, extents: extents, base: { _ in ink.baseline }, limit: limit)
+    }
+
+    /// The letter height at which `words` get about as wide as this ink. One or two
+    /// letters tell less about it, so they only bring it down a little.
+    private func largest(_ words: [PenWord], saying text: String, xHeight: Double, tall: Double) -> Double {
+        let spread = Self.width(of: words, xHeight: xHeight) - Self.edges
+        guard spread > 0.05, !text.contains(where: \.isNumber) else { return tall }
+        return max(1.15 * (end - start) / spread, Self.showsWidth(text) ? 0 : 0.85 * tall)
+    }
+
+    /// How much wider this ink's word would be in the font, as tall as it was written,
+    /// on a log scale where 0 is a hand as wide as the font. `letterWidth` is the font's
+    /// usual one, in x-heights. Nil for numbers and very short words, which vary too much.
+    public func stretch(to words: [PenWord], saying text: String, xHeight: Double, letterWidth: Double) -> Double? {
+        guard words.count == 1, Self.showsWidth(text), letterWidth > 0,
+              let ink = inked(words, saying: text, xHeight: xHeight) else { return nil }
+        let width = Self.width(of: words, xHeight: xHeight) * ink.height
+        return log(width / (end - start + Self.edges * ink.height) / letterWidth)
+    }
+
+    /// Whether a text is long enough to tell how wide a hand writes.
+    private static func showsWidth(_ text: String) -> Bool {
+        text.filter(\.isLetter).count > 2 && !text.contains(where: \.isNumber)
+    }
+
+    /// The white space a font keeps around a word, in x-heights.
+    private static let edges = 0.3
+
+    private static func width(of words: [PenWord], xHeight: Double) -> Double {
+        words.reduce(0) { $0 + $1.width } / xHeight
+    }
+
+    /// The letter height and baseline of `words` stretched over the ink from top to
+    /// bottom.
+    private func inked(_ words: [PenWord], saying text: String, xHeight: Double) -> (height: Double, baseline: Double)? {
         let heights = words.flatMap(\.strokes).joined().map { Double($0.y) }
         let level = levelUnderLongF(in: text)
         guard let high = heights.max(), let low = level == nil ? heights.min() : 0, high > low, xHeight > 0,
-              let top = extents.map(\.top).min(), let bottom = level ?? extents.map(\.bottom).max(), bottom > top else { return self }
+              let top = extents.map(\.top).min(), let bottom = level ?? extents.map(\.bottom).max(), bottom > top else { return nil }
         let scale = (bottom - top) / (high - low)
-        let height = scale * xHeight
-        let line = bottom + low * scale
-        let isClose = abs(log(height / letterHeight)) < 0.35 && abs(base((start + end) / 2) - line) < 0.35 * height
-        guard isRough || !isClose else { return self }
-        return WritingRun(angle: angle, letterHeight: height, extents: extents, base: { _ in line }, limit: limit)
+        return (scale * xHeight, bottom + low * scale)
     }
 
     /// Some hands and fonts draw "f" down below the line and others don't, so a word

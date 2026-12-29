@@ -203,6 +203,30 @@ final class WordByWordTests: XCTestCase {
         XCTAssertFalse(wait(0.5) { !has(tick, on: page, in: session) })
     }
 
+    func testACrossAfterAWordStaysACross() throws {
+        let first = try write("people")
+        let x = PKDrawing(strokes: first[0].strokes).bounds.maxX + 14
+        let bars = [[CGPoint(x: x, y: 290), CGPoint(x: x + 10, y: 300)], [CGPoint(x: x + 10, y: 290), CGPoint(x: x, y: 300)]]
+        let cross = Written(text: "x", strokes: bars.enumerated().map { stroke($1, at: Date(timeIntervalSinceNow: 1 + 0.01 * Double($0))) })
+        let last = try write("work", at: CGPoint(x: x + 24, y: 300))
+        let words = first + [cross] + last
+        let (session, page) = try open(reading: words)
+        session.autoTidy.words.rest = 0.1
+        draw(words.flatMap(\.strokes), on: page, in: session)
+        XCTAssertTrue(wait { isGone(first[0], from: page, in: session) && isGone(last[0], from: page, in: session) })
+        XCTAssertFalse(wait(0.5) { !has(cross, on: page, in: session) })
+    }
+
+    func testAWordReadAsAMuchLongerOneStays() throws {
+        var words = try write("people it work")
+        words[1] = Written(text: "important", strokes: words[1].strokes)
+        let (session, page) = try open(reading: words)
+        session.autoTidy.words.rest = 0.1
+        draw(words.flatMap(\.strokes), on: page, in: session)
+        XCTAssertTrue(wait { isGone(words[0], from: page, in: session) && isGone(words[2], from: page, in: session) })
+        XCTAssertTrue(has(words[1], on: page, in: session))
+    }
+
     func testASumAtRestStaysAsWritten() throws {
         let words = try write("people 12 +")
         let (session, page) = try open(reading: words, after: 0.2)

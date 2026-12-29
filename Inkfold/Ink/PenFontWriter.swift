@@ -18,14 +18,17 @@ enum PenFontWriter {
         var text = ""
         var read: Set<Date> = []
         var isHeld = false
+        var stretch: Double?
     }
 
     /// What surrounds a single word: the ink before it, which helps to read it, and
-    /// the text around it. `after` is nil while the next word isn't known yet.
+    /// the text around it. `after` is nil while the next word isn't known yet. `hand`
+    /// is how wide the words so far were written.
     struct WordPlace {
         let context: Set<Date>
         let before: String
         let after: String?
+        var hand = HandWidth()
     }
 
     /// Font letters are finer than handwriting, so their pen is too.
@@ -59,6 +62,7 @@ enum PenFontWriter {
         var size = lastSize
         var texts: [String] = []
         var seen = Set<Date>()
+        var stretch: Double?
         for run in runs {
             let own = run.strokes.map { near[$0] }
             let words = await read((context + own).map { ink[$0] }, run.angle, run.letterHeight).filter { word in
@@ -76,10 +80,14 @@ enum PenFontWriter {
                 let indices = part.run.strokes.map { near[$0] }.sorted()
                 let originals = indices.map { ink[$0] }
                 guard let set = book.words(in: part.words.joined(separator: " ")) else { continue }
-                let run = place == nil ? part.run : part.run.fitted(to: set, saying: part.words.joined(separator: " "), xHeight: book.xHeight)
+                let said = part.words.joined(separator: " ")
+                if let place, let width = part.run.stretch(to: set, saying: said, xHeight: book.xHeight, letterWidth: book.letterWidth) {
+                    stretch = width
+                    guard place.hand.fits(width) else { continue }
+                }
+                let run = place == nil ? part.run : part.run.fitted(to: set, saying: said, xHeight: book.xHeight)
                 let nextSize = run.size(after: size)
-                let sizes = place == nil ? [nextSize] : [nextSize, 0.85 * nextSize, 0.7 * nextSize]
-                guard let paths = sizes.lazy.compactMap({ run.setting(set, xHeight: book.xHeight, size: $0) }).first else { continue }
+                guard let paths = run.setting(set, xHeight: book.xHeight, size: nextSize) else { continue }
                 size = nextSize
                 written[indices[0]] = strokes(along: paths, colour: originals[0].ink.color, width: penWidth(of: originals, letterHeight: nextSize))
                 removed.formUnion(indices)
@@ -89,6 +97,7 @@ enum PenFontWriter {
         var outcome = nothing
         outcome.text = texts.joined(separator: " ")
         outcome.read = seen
+        outcome.stretch = stretch
         if let place, place.after == nil, needsNextWord(outcome.text, after: place.before) {
             outcome.isHeld = true
             return outcome
@@ -104,7 +113,8 @@ enum PenFontWriter {
             kept: kept.subtracting(removed).map { ink[$0] },
             size: size,
             text: outcome.text,
-            read: seen
+            read: seen,
+            stretch: stretch
         )
     }
 
@@ -131,8 +141,11 @@ enum PenFontWriter {
     }
 
     /// A tick, a bullet or a short line can read as a letter or number made in one
-    /// stroke, so those stay as drawn. "a", "I" and rounder numbers still change.
+    /// stroke, and a cross as an "x" or a "t", so those stay as drawn. "a", "I" and
+    /// rounder numbers still change.
     private static func couldBeMark(_ word: String, strokes: Int) -> Bool {
+        let parts = word.split(whereSeparator: \.isWhitespace).map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ".,;:!?'\"()")) }
+        if parts.contains(where: { ["x", "t", "y", "k", "*"].contains($0.lowercased()) }) { return true }
         let text = word.filter { $0.isLetter || $0.isNumber }
         return strokes == 1 && text.count == 1 && !"aI2345689".contains(text)
     }
