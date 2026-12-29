@@ -18,7 +18,8 @@ public struct ReadWord: Equatable {
 }
 
 /// A stretch of new handwriting on one line, with nothing else in between, and
-/// where it sits. Distances run along the writing, turned by `angle`.
+/// where it sits. Distances run along the writing, turned by `angle`. `inkHeight` is the
+/// letter height that its ink shows by itself, once it is known what it says.
 public struct WritingRun {
     struct Extent {
         let stroke: Int
@@ -30,6 +31,7 @@ public struct WritingRun {
 
     public let angle: Double
     public let letterHeight: Double
+    public var inkHeight: Double?
     let extents: [Extent]
     let base: (Double) -> Double
     let limit: Double

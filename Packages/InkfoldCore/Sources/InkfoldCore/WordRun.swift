@@ -55,11 +55,12 @@ extension WritingRun {
     public func fitted(to words: [PenWord], saying text: String, xHeight: Double) -> WritingRun {
         guard let ink = inked(words, saying: text, xHeight: xHeight) else { return self }
         let height = min(ink.height, largest(words, saying: text, xHeight: xHeight, tall: ink.height))
-        let isSized = !isRough && abs(log(height / letterHeight)) < 0.8
+        let isSized = !isRough && abs(log(height / letterHeight)) < 0.6
         let isLevel = !isRough && abs(base((start + end) / 2) - ink.baseline) < 0.35 * letterHeight
         return WritingRun(
             angle: angle,
             letterHeight: isSized ? letterHeight : (height * letterHeight).squareRoot(),
+            inkHeight: ink.height,
             extents: extents,
             base: isLevel ? base : { _ in ink.baseline },
             limit: limit,

@@ -77,20 +77,33 @@ public struct SetWord: Equatable {
 /// new line takes what is usual, and every word on a line shares its size.
 public struct LetterSizes {
     private var recent: [Double] = []
+    private var ratios: [Double] = []
 
     public init() {}
 
-    public mutating func learn(_ height: Double) {
+    /// `inked` is the height a word's own ink shows. It is steady from word to word, but
+    /// one hand's tall letters make all of them read high, so what counts is the ratio.
+    public mutating func learn(_ height: Double, inked: Double? = nil) {
         recent = recent.suffix(8) + [height]
+        ratios = ratios.suffix(8) + (inked.map { [$0 / height] } ?? [])
     }
 
     /// The size to write a word of this `height` at. `line` is the size of the line it
     /// is on, and `last` the one used before. A clearly larger or smaller word keeps its
     /// own size, unless it is too short to tell.
-    public func size(for height: Double, isShort: Bool, line: Double?, last: Double?) -> Double {
+    public func size(for height: Double, inked: Double? = nil, isShort: Bool, line: Double?, last: Double?) -> Double {
         let middle = InkMath.median(recent.isEmpty ? [last ?? height] : recent + (isShort ? [] : [height]))
         let usual = line ?? last.flatMap { abs(log(middle / $0)) < 0.1 ? $0 : nil } ?? middle
-        return !isShort && abs(log(height / usual)) > 0.5 ? height : usual
+        let own = ownSize(for: height, inked: inked, usual: usual)
+        return !isShort && abs(log(own / usual)) > 0.5 ? own : usual
+    }
+
+    /// The height measured on a line can be half of what it is, so a word is only taken
+    /// as larger or smaller when its own ink says so too.
+    private func ownSize(for height: Double, inked: Double?, usual: Double) -> Double {
+        guard let inked else { return height }
+        let shown = ratios.isEmpty ? inked : inked / InkMath.median(ratios)
+        return abs(log(shown / usual)) < abs(log(height / usual)) ? shown : height
     }
 }
 

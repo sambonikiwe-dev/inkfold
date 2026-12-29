@@ -403,7 +403,7 @@ final class WordChanger {
             hand.learn(stretch)
         }
         if let height = change.written?.height {
-            sizes.learn(height)
+            sizes.learn(height, inked: change.written?.inkHeight)
         }
         let hadLetters = !words[index].letters.isEmpty
         let (removed, added) = change.written.map { settle(index, as: $0, over: live) } ?? ([], [])
