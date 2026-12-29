@@ -339,6 +339,20 @@ final class WordByWordTests: XCTestCase {
         }
     }
 
+    func testEveryWordOnALineHasOneSizeAlsoBesideInk() throws {
+        for (text, left) in [("when we write it looks good", nil), ("when we write it looks good", 0), ("people work better together", 0), ("people work better together", 1)] as [(String, Int?)] {
+            let words = try write(text, space: 2)
+            let (session, page) = try open(reading: words) { left.map { [words[$0].text] } ?? [] }
+            session.autoTidy.words.rest = 0.1
+            draw(words.flatMap(\.strokes), on: page, in: session)
+            let name = "\(text), \(left.map { words[$0].text } ?? "nothing") in ink"
+            XCTAssertTrue(wait { words.indices.allSatisfy { $0 == left || isGone(words[$0], from: page, in: session) } }, name)
+            XCTAssertEqual(try XCTUnwrap(session.penFontSize), 10, accuracy: 1.5, name)
+            let found = gaps(on: page, in: session)
+            XCTAssertLessThan(found.max() ?? 0, 1.8, "\(name): \(found)")
+        }
+    }
+
     func testUnevenGapsComeOutEven() throws {
         let words = try write("people work better when they rest", spaces: [2.9, 0.9, 2.5, 1.4, 2])
         let (session, page) = try open(reading: words)

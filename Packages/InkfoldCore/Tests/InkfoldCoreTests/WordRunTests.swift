@@ -60,8 +60,8 @@ final class WordRunTests: XCTestCase {
             let last = Set(before.indices.suffix(index > 0 ? words[index - 1].count : 0))
             let word = [MadeUpWriting.penWord(text)]
             let run = try XCTUnwrap(WritingRun.word(own, before: last, along: places.last?.angle, in: before + words[index] + after, page: page)).fitted(to: word, saying: text, xHeight: 10)
-            let size = sizes.size(for: run.letterHeight, isShort: text.count < 3, line: places.last?.size, last: nil)
-            sizes.learn(run.letterHeight)
+            let size = sizes.size(for: run.letterHeight, inked: run.inkHeight, isShort: text.count < 3, line: places.last?.size, last: nil)
+            sizes.learn(run.letterHeight, inked: run.inkHeight)
             places.append(try XCTUnwrap(run.set(word[0], xHeight: 10, size: size, after: places.last, on: places.last)).place)
             let shift = places[index].shift
             before += words[index].map { stroke in stroke.map { CGPoint(x: $0.x + shift.dx, y: $0.y + shift.dy) } }
@@ -289,6 +289,17 @@ final class WordRunTests: XCTestCase {
         XCTAssertEqual(sizes.size(for: 13, isShort: false, line: nil, last: 10.8), 10.8)
         XCTAssertEqual(sizes.size(for: 24, isShort: false, line: 10, last: nil), 24)
         XCTAssertEqual(sizes.size(for: 24, isShort: true, line: 10, last: nil), 10)
+    }
+
+    func testAHeightMeasuredWrongDoesNotShrinkAWord() {
+        var sizes = LetterSizes()
+        XCTAssertEqual(sizes.size(for: 4.6, inked: 9, isShort: false, line: 10, last: nil), 10)
+        XCTAssertEqual(sizes.size(for: 5, inked: 5.5, isShort: false, line: 10, last: nil), 5.5)
+        [10.0, 5, 10].forEach { sizes.learn($0, inked: 14) }
+        XCTAssertEqual(sizes.size(for: 5, inked: 13, isShort: false, line: 10, last: nil), 10)
+        XCTAssertEqual(sizes.size(for: 10, inked: 7, isShort: false, line: 10, last: nil), 10)
+        XCTAssertEqual(sizes.size(for: 4, inked: 7, isShort: false, line: 10, last: nil), 5, accuracy: 0.01)
+        XCTAssertEqual(sizes.size(for: 20, inked: 30, isShort: false, line: 10, last: nil), 20)
     }
 
     func testAWordShowsWhetherItsInkIsWideEnough() throws {
