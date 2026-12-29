@@ -6,10 +6,13 @@ import PencilKit
 /// each word up to the one before it. Words go on the page only between strokes, so
 /// nothing being written is lost.
 final class WordChanger {
+    /// An `unclear` word couldn't be read by itself, and is read again when the words
+    /// after it are there to help, at most two of them.
     private enum State {
         case writing
         case ready
         case held
+        case unclear
         case settled
     }
 
@@ -25,6 +28,7 @@ final class WordChanger {
         var late: Set<Date> = []
         var text: String?
         var version = 0
+        var help = 0
         var place: SetWord?
         var anchor: Anchor?
     }
@@ -48,6 +52,7 @@ final class WordChanger {
         let previous: SetWord?
         let printed: PrintedPage?
         let scene: Set<Date>
+        let help: Int
     }
 
     weak var session: DocumentSession?
@@ -201,14 +206,14 @@ final class WordChanger {
 
     private func waitForRest() {
         restTimer?.cancel()
-        guard !isPenDown, let last = words.last, last.state != .settled else { return }
+        guard !isPenDown, let last = words.last, last.state != .settled, last.state != .unclear else { return }
         let timer = DispatchWorkItem { [weak self] in self?.penRested() }
         restTimer = timer
         DispatchQueue.main.asyncAfter(deadline: .now() + rest, execute: timer)
     }
 
     private func penRested() {
-        guard let last = words.indices.last, words[last].state != .settled else { return }
+        guard let last = words.indices.last, words[last].state != .settled, words[last].state != .unclear else { return }
         words[last].isLast = true
         words[last].state = .ready
         work()
@@ -230,6 +235,16 @@ final class WordChanger {
             result.insert(current, at: 0)
         }
         return result
+    }
+
+    /// The words that help to read an unclear one again, or nil while more are coming or
+    /// they were tried before.
+    private func helpAfter(_ index: Int) -> [Int]? {
+        let finished = Array(words.indices.dropFirst(index + 1).prefix { words[$0].continuesLine && words[$0].state != .writing }.prefix(2))
+        let next = index + finished.count + 1
+        let isComplete = next < words.count ? !words[next].continuesLine : words.last?.isLast == true
+        guard finished.count > words[index].help else { return nil }
+        return finished.count == 2 || isComplete ? finished : nil
     }
 
     /// The words after this one on its line, as far as they were already placed.
@@ -258,7 +273,8 @@ final class WordChanger {
         guard !isWorking, change == nil, let session, let page else { return }
         guard let index = words.indices.first(where: { index in
             words[index].state == .ready || words[index].state == .held && textAfter(index) != nil
-        }) else { return }
+        }) ?? words.indices.first(where: { words[$0].state == .unclear && helpAfter($0) != nil }) else { return }
+        let help = words[index].state == .unclear ? helpAfter(index) ?? [] : []
         let drawing = session.ink.lift(page)
         let live = Self.byDate(drawing.strokes)
         if words[index].letters.isEmpty {
@@ -273,12 +289,13 @@ final class WordChanger {
         let earlier = wordsBefore(index)
         let isBehind = words.filter { $0.state == .ready }.count > 2
         let context = earlier.suffix(isBehind ? 0 : 1).filter { isUntouched(words[$0], on: page) }
-        let scene = asWritten(drawing, words: context + [index])
+        let scene = asWritten(drawing, words: context + [index] + help)
         let word = words[index]
         let dates = Set(word.ink.map(\.path.creationDate))
         let previous = previousPlace(of: index, in: live, on: page)
         let following = wordsAfter(index, on: page)
         let place = PenFontWriter.WordPlace(
+            following: Set(help.flatMap { words[$0].ink.map(\.path.creationDate) }),
             covered: Set(context.flatMap { words[$0].hidden }),
             context: Set(context.flatMap { words[$0].ink.map(\.path.creationDate) }),
             before: earlier.compactMap { words[$0].text }.joined(separator: " "),
@@ -312,7 +329,7 @@ final class WordChanger {
             }
             let left = toTidy.subtracting(written?.replaced.map(\.path.creationDate) ?? [])
             let tidied = left.isEmpty || written?.isHeld == true ? [] : InkTidy.tidy(written?.drawing ?? scene, writtenAt: left).changed
-            let change = Change(word: index, version: word.version, round: round, structure: structure, written: written, tidied: tidied, previous: previous, printed: printed, scene: Set(live.keys))
+            let change = Change(word: index, version: word.version, round: round, structure: structure, written: written, tidied: tidied, previous: previous, printed: printed, scene: Set(live.keys), help: help.count)
             await self?.finished(change)
         }
     }
@@ -386,18 +403,20 @@ final class WordChanger {
         let drawing = session.ink.lift(page)
         let live = Self.byDate(drawing.strokes)
         guard change.previous == previousPlace(of: index, in: live, on: page) else {
-            words[index].state = .ready
+            words[index].state = change.help > 0 ? .unclear : .ready
             return
         }
         guard !isInTheWay(of: change, on: live) else {
-            words[index].state = .ready
+            words[index].state = change.help > 0 ? .unclear : .ready
             return
         }
         if change.written?.isHeld == true {
             words[index].state = words[index].isLast ? .ready : .held
             return
         }
-        words[index].state = .settled
+        let isUnclear = change.written?.isUnclear == true && words[index].letters.isEmpty
+        words[index].state = isUnclear && change.help < 2 ? .unclear : .settled
+        words[index].help = change.help
         words[index].text = change.written?.text ?? ""
         if let stretch = change.written?.stretch {
             hand.learn(stretch)
@@ -409,7 +428,7 @@ final class WordChanger {
         let (removed, added) = change.written.map { settle(index, as: $0, over: live) } ?? ([], [])
         var changed = settle(change.tidied, over: live)
         var moved: [Int] = []
-        if !(hadLetters && removed.isEmpty) {
+        if !(removed.isEmpty && (hadLetters || change.help > 0)) {
             let known = live.filter { !removed.contains($0.key) }.merging(changed) { $1 }.merging(Self.byDate(added)) { $1 }
             let moves = closeUp(index, to: change.written?.place, over: known, on: page, printed: change.printed)
             changed.merge(moves.strokes) { $1 }
