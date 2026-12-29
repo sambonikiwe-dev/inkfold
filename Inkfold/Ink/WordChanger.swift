@@ -279,8 +279,7 @@ final class WordChanger {
             hand: hand,
             sizes: sizes,
             previous: previous,
-            line: (Array(earlier.reversed()) + following).lazy.compactMap { self.place(of: $0, in: live, on: page) }.first,
-            following: Set(following.flatMap { shownDates(of: words[$0]) })
+            line: (Array(earlier.reversed()) + following).lazy.compactMap { self.place(of: $0, in: live, on: page) }.first
         )
         let oldest = Date(timeIntervalSinceNow: -AutoTidy.memory)
         untidied = untidied.filter { $0 > oldest }
@@ -432,9 +431,10 @@ final class WordChanger {
         note(place, for: index, over: live.merging(strokes) { $1 })
         var changed = [index]
         var last = place
+        let line = Set(([index] + following.map(\.word)).flatMap { words[$0].letters.union(words[$0].ink.map(\.path.creationDate)) })
+        let others = following.isEmpty ? [] : live.filter { !line.contains($0.key) }.values.map(PenFontWriter.finePoints)
         for next in following {
-            guard next.word == changed.last.map({ $0 + 1 }), let pull = last.pull(on: next.place),
-                  abs(pull.dx) + abs(pull.dy) > 0.3 else { break }
+            guard next.word == changed.last.map({ $0 + 1 }), let pull = last.pull(on: next.place, around: others) else { break }
             strokes.merge(move(next.word, by: pull, over: live, takingLetters: true)) { $1 }
             last = next.place.moved(by: pull)
             note(last, for: next.word, over: live.merging(strokes) { $1 })

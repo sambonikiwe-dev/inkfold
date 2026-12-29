@@ -26,7 +26,7 @@ enum PenFontWriter {
     /// What surrounds a single word: the ink before it, which helps to read it, and
     /// the text around it. `after` is nil while the next word isn't known yet. `hand`
     /// and `sizes` are how wide and tall the words so far were written. The word closes
-    /// up to `previous`, shares the baseline of `line`, and `following` closes up to it.
+    /// up to `previous` and shares the baseline of `line`.
     struct WordPlace {
         let context: Set<Date>
         let before: String
@@ -35,7 +35,6 @@ enum PenFontWriter {
         var sizes = LetterSizes()
         var previous: SetWord?
         var line: SetWord?
-        var following: Set<Date> = []
     }
 
     /// Font letters are finer than handwriting, so their pen is too.
@@ -59,10 +58,9 @@ enum PenFontWriter {
         guard !new.isEmpty else { return nothing }
         let context = near.filter { place?.context.contains(ink[$0].path.creationDate) == true }
         let points = near.map { finePoints(of: ink[$0]) }
-        let neighbours = place.map { $0.context.union($0.following) } ?? []
         let runs = place == nil
             ? WritingRun.find(in: points, new: new, page: page)
-            : [WritingRun.word(new, neighbours: Set(near.indices.filter { neighbours.contains(ink[near[$0]].path.creationDate) }), along: place?.line?.angle, in: points, page: page)].compactMap { $0 }
+            : [WritingRun.word(new, before: Set(near.indices.filter { context.contains(near[$0]) }), along: place?.line?.angle, in: points, page: page)].compactMap { $0 }
 
         var written: [Int: [PKStroke]] = [:]
         var removed = Set<Int>()

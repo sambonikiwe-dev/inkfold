@@ -14,6 +14,7 @@ public struct WrittenWords {
 
     private static let usualGap = 0.8
     private static let cautiousGap = 0.9
+    private static let widestGap = 2.9
     private var words: [[InkPiece]] = []
     private var shown: [Int: [InkPiece]] = [:]
     private var recent: [InkPiece] = []
@@ -56,7 +57,7 @@ public struct WrittenWords {
             return .marks(word)
         }
         let isAhead = piece.centre.x > (last.map(\.centre.x).min() ?? 0)
-        return start(with: piece, continuesLine: isOnLine && isAhead && min(gap, written) < 5 * size)
+        return start(with: piece, continuesLine: isOnLine && isAhead && min(gap, written) < sentenceGap(for: size))
     }
 
     /// Notes how a word looks on the page now, because that is what the pen goes by
@@ -113,6 +114,14 @@ public struct WrittenWords {
             }
         }
         return best.limit * size
+    }
+
+    /// The widest gap inside a sentence. Anything further is another column or a note in
+    /// the margin. It is twice what this hand usually leaves, once that is known.
+    private func sentenceGap(for size: Double) -> Double {
+        let between = gaps.filter { $0 >= gapLimit(for: 1) && $0 < Self.widestGap }
+        guard between.count >= 4 else { return Self.widestGap * size }
+        return InkMath.clamp(2 * InkMath.median(between), 1.8, Self.widestGap) * size
     }
 
     private func markedWord(by piece: InkPiece, size: Double, limit: Double) -> Int? {

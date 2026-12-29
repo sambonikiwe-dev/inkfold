@@ -356,6 +356,36 @@ final class WordByWordTests: XCTestCase {
         XCTAssertLessThan(found.max() ?? 0, 1.7, "\(found)")
     }
 
+    func testANoteFourLetterHeightsAwayStaysWhereItIs() throws {
+        let words = try write("people work better", space: 1.6)
+        let end = PKDrawing(strokes: words[2].strokes).bounds.maxX
+        let note = try write("remember", at: CGPoint(x: end + 4 * 11, y: 300))[0]
+        let (session, page) = try open(reading: words + [note])
+        session.autoTidy.words.rest = 0.2
+        draw((words + [note]).flatMap(\.strokes), on: page, in: session)
+        XCTAssertTrue(wait { (words + [note]).allSatisfy { isGone($0, from: page, in: session) } })
+        let start = PKDrawing(strokes: note.strokes).bounds.minX
+        let set = session.ink.lift(page).strokes.map(\.renderBounds.minX).filter { $0 > start - 11 }.min()
+        XCTAssertEqual(try XCTUnwrap(set), start, accuracy: 5)
+    }
+
+    func testWordsDoNotSlideOverADrawing() throws {
+        let words = try write("room 25 has people", space: 2.6)
+        let gap = (PKDrawing(strokes: words[1].strokes).bounds.maxX + PKDrawing(strokes: words[2].strokes).bounds.minX) / 2
+        let (session, page) = try open(reading: words)
+        draw(words.prefix(3).flatMap(\.strokes), on: page, in: session)
+        XCTAssertTrue(wait { isGone(words[0], from: page, in: session) })
+        let line = PKStroke(ink: PKInk(.marker, color: .yellow), path: stroke((0...10).map { CGPoint(x: gap, y: 288 + CGFloat($0)) }, at: Date(timeIntervalSinceNow: 3)).path)
+        session.inkDidChange(on: page, drawing: PKDrawing(strokes: session.ink.lift(page).strokes + [line]))
+        session.autoTidy.words.rest = 0.1
+        draw(words[3].strokes, on: page, in: session)
+        XCTAssertTrue(wait { words.allSatisfy { isGone($0, from: page, in: session) } })
+        let after = session.ink.lift(page).strokes.filter { $0.ink.inkType != .marker && $0.renderBounds.midX > gap }
+        let before = session.ink.lift(page).strokes.filter { $0.ink.inkType != .marker && $0.renderBounds.midX < gap }
+        XCTAssertGreaterThan(try XCTUnwrap(after.map(\.renderBounds.minX).min()), gap)
+        XCTAssertLessThan(try XCTUnwrap(before.map(\.renderBounds.maxX).max()), gap)
+    }
+
     func testWritingGoesOnBesideAWordThatClosedUp() throws {
         let first = try write("people work", space: 2.8)
         let (session, page) = try open(reading: first)

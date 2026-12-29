@@ -59,7 +59,7 @@ final class WordRunTests: XCTestCase {
             let own = Set(before.count..<before.count + words[index].count)
             let last = Set(before.indices.suffix(index > 0 ? words[index - 1].count : 0))
             let word = [MadeUpWriting.penWord(text)]
-            let run = try XCTUnwrap(WritingRun.word(own, neighbours: last, along: places.last?.angle, in: before + words[index] + after, page: page)).fitted(to: word, saying: text, xHeight: 10)
+            let run = try XCTUnwrap(WritingRun.word(own, before: last, along: places.last?.angle, in: before + words[index] + after, page: page)).fitted(to: word, saying: text, xHeight: 10)
             let size = sizes.size(for: run.letterHeight, isShort: text.count < 3, line: places.last?.size, last: nil)
             sizes.learn(run.letterHeight)
             places.append(try XCTUnwrap(run.set(word[0], xHeight: 10, size: size, after: places.last, on: places.last)).place)
@@ -99,8 +99,8 @@ final class WordRunTests: XCTestCase {
         XCTAssertEqual(misses, [])
     }
 
-    func testAnotherColumnAndAMarkInBetweenStayWhereTheyAre() throws {
-        let words = self.words(of: "house until", seed: 2, degrees: 0, space: 60)
+    func testAWordFarAwayAndAMarkInBetweenStayWhereTheyAre() throws {
+        let words = self.words(of: "house until", seed: 2, degrees: 0, space: 110)
         let apart = try set(words, saying: ["house", "until"])
         XCTAssertEqual(apart[1].start.x, apart[1].inkStart.x, accuracy: 0.5)
         XCTAssertNil(apart[0].pull(on: apart[1]))
@@ -110,9 +110,15 @@ final class WordRunTests: XCTestCase {
         let line = MadeUpWriting.line((first.inkEnd.x + 20, 380), (first.inkEnd.x + 20, 404))
         let strokes = near[0] + near[1] + [line]
         let own = Set(near[0].count..<near[0].count + near[1].count)
-        let run = try XCTUnwrap(WritingRun.word(own, neighbours: Set(near[0].indices), in: strokes, page: page))
+        let run = try XCTUnwrap(WritingRun.word(own, before: Set(near[0].indices), in: strokes, page: page))
         let place = try XCTUnwrap(run.set(MadeUpWriting.penWord("until"), xHeight: 10, size: first.size, after: first, on: first)).place
         XCTAssertGreaterThan(place.start.x, line[0].x)
+
+        let ink = InkSpan(near[1].flatMap { $0 })
+        let ring = MadeUpWriting.arc((ink.minX + ink.maxX) / 2, (ink.minY + ink.maxY) / 2, 0.5 * (ink.maxX - ink.minX) + 8, 18, 0, 350)
+        let ringed = try XCTUnwrap(WritingRun.word(own, before: Set(near[0].indices), in: near[0] + near[1] + [ring], page: page))
+        let inside = ringed.kept(size: first.size, after: first, on: first)
+        XCTAssertEqual(inside.start.x, inside.inkStart.x, accuracy: 0.5, "A word left the ring drawn around it")
     }
 
     func testALateWordPullsTheNextOneBackToIt() throws {
@@ -122,6 +128,17 @@ final class WordRunTests: XCTestCase {
         let pull = try XCTUnwrap(places[1].pull(on: far))
         XCTAssertEqual(InkMath.distance(places[1].end, far.moved(by: pull).start), InkMath.distance(places[1].end, places[2].start), accuracy: 0.5)
         XCTAssertLessThan(places[2].shift.dx, -10)
+        XCTAssertNil(places[1].pull(on: places[2].moved(by: CGVector(dx: -9, dy: 0))), "It was pushed to the right")
+
+        let middle = (places[1].end.x + far.start.x) / 2
+        let arrow = MadeUpWriting.line((middle, 385), (middle, 402))
+        let stopped = try XCTUnwrap(places[1].pull(on: far, around: [arrow]))
+        XCTAssertGreaterThan(far.moved(by: stopped).start.x, middle)
+        XCTAssertLessThan(stopped.dx, 0)
+        let ring = MadeUpWriting.arc((far.start.x + far.end.x) / 2, 394, 30, 14, 0, 350)
+        XCTAssertNil(places[1].pull(on: far, around: [ring]), "A word left the ring drawn around it")
+        let below = MadeUpWriting.line((middle, 430), (middle, 445))
+        XCTAssertEqual(places[1].pull(on: far, around: [below]), pull)
     }
 
     func testSizesSettleOnWhatIsUsual() {

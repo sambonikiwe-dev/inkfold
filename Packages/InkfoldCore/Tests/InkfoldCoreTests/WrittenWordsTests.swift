@@ -69,6 +69,21 @@ final class WrittenWordsTests: XCTestCase {
         XCTAssertEqual(places(of: Array(line.dropFirst(first.count)), in: &further).first, .startsWord(continuesLine: true))
     }
 
+    func testAnotherColumnIsNoPartOfTheSentence() {
+        for (space, apart) in [(14.0, 40.0), (18, 40)] {
+            for seed in [UInt64(4), 5, 6] {
+                var words = WrittenWords()
+                let hand = MadeUpWriting(seed: seed, shake: 0.15, space: space)
+                let line = hand.strokes("the planet is going up", at: CGPoint(x: 80, y: 300))
+                let found = places(of: line, in: &words).filter { if case .startsWord = $0 { return true } else { return false } }
+                XCTAssertEqual(found.dropFirst(), ArraySlice(repeating: .startsWord(continuesLine: true), count: 4), "space \(space) seed \(seed)")
+                let end = InkSpan(line.flatMap { $0 }).maxX
+                let note = hand.strokes("note", at: CGPoint(x: end + apart, y: 300))
+                XCTAssertEqual(words.add(note[0]), .startsWord(continuesLine: false), "space \(space) seed \(seed)")
+            }
+        }
+    }
+
     func testTheGapsLearntSurviveStartingOver() {
         var words = WrittenWords()
         let line = MadeUpWriting(seed: 4, shake: 0.15).strokes(text, at: CGPoint(x: 80, y: 300))

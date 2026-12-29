@@ -5,9 +5,9 @@ extension WritingRun {
     /// The run of one word whose strokes are already known to belong together. Two or
     /// three letters say little about size and angle, so those come from the lines
     /// nearby when there are any, and otherwise from `fitted(to:saying:xHeight:)`.
-    /// `neighbours` are the words that close up with it, so they are never in its way.
-    /// `slope` is the angle of the words already set on its line.
-    public static func word(_ word: Set<Int>, neighbours: Set<Int> = [], along slope: Double? = nil, in strokes: [[CGPoint]], page: CGRect) -> WritingRun? {
+    /// `before` are strokes of the word before it, which it may close up to, and `slope` is
+    /// the angle of the words already set on its line.
+    public static func word(_ word: Set<Int>, before: Set<Int> = [], along slope: Double? = nil, in strokes: [[CGPoint]], page: CGRect) -> WritingRun? {
         let pieces = strokes.enumerated().compactMap { index, points -> InkPiece? in
             points.isEmpty ? nil : InkPiece(index: index, points: points)
         }
@@ -27,7 +27,7 @@ extension WritingRun {
               let top = letters.map(\.top).min(), let bottom = letters.map(\.bottom).max() else { return nil }
 
         let others = extents(of: pieces.filter { !word.contains($0.index) }, at: angle)
-        let beside = others.filter { $0.bottom > top && $0.top < bottom && !neighbours.contains($0.stroke) }
+        let beside = others.filter { $0.bottom > top && $0.top < bottom && !before.contains($0.stroke) }
         let next = beside.map(\.start).filter { $0 > end - 0.2 * size }.min() ?? .infinity
         let line = host.flatMap { $0.letterHeight > 0.4 * size && $0.letterHeight < 1.1 * size ? $0 : nil }
         let height = line?.letterHeight ?? 0.7 * size

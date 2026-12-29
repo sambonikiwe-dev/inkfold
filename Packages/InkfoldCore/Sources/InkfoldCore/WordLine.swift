@@ -28,18 +28,32 @@ public struct SetWord: Equatable {
         return moved
     }
 
-    /// The move that brings the next word on the line up to this one, or nil if it
-    /// was written too far away to belong to the same sentence.
-    public func pull(on next: SetWord) -> CGVector? {
-        let place = { (point: CGPoint) in Double(InkMath.turned(point, by: angle).x) }
-        let written = place(next.inkStart) - place(inkEnd)
-        let gap = written >= 0 ? written : place(next.start) - place(end)
-        guard gap < SetWord.widestGap * size else { return nil }
-        let step = place(end) + SetWord.space(for: gap, size: size) - place(next.start)
-        return CGVector(dx: step * cos(angle), dy: step * sin(angle))
+    /// The move that brings the next word on the line back up to this one, or nil if it
+    /// can stay. It never goes right, stops at anything drawn in between, and stays if
+    /// something is drawn on it. `others` is the ink that isn't part of the line's words.
+    public func pull(on next: SetWord, around others: [[CGPoint]] = []) -> CGVector? {
+        let turned = { (point: CGPoint) in InkMath.turned(point, by: angle) }
+        let from = Double(turned(next.start).x)
+        let shown = Double(turned(end).x)
+        let written = Double(turned(next.inkStart).x - turned(inkEnd).x)
+        let gap = written >= 0 ? written : from - shown
+        guard gap < Self.widestGap * size else { return nil }
+        var to = shown + Self.space(for: gap, size: size)
+        let level = Double(turned(next.start).y)
+        for other in others where !other.isEmpty {
+            let ink = InkSpan(other.map(turned))
+            guard ink.maxY > level - 1.2 * size, ink.minY < level + 0.5 * size,
+                  ink.maxX > shown, ink.minX < Double(turned(next.end).x) else { continue }
+            guard ink.maxX < from + 0.1 * size else { return nil }
+            to = max(to, ink.maxX + 0.4 * size)
+        }
+        let step = to - from
+        return step < -0.02 * size ? CGVector(dx: step * cos(angle), dy: step * sin(angle)) : nil
     }
 
-    static let widestGap = 5.5
+    /// `WrittenWords` decides which words make a sentence, by the gaps of the hand. This
+    /// only catches a word that was moved away since.
+    static let widestGap = 8.0
 
     /// The space to leave where a hand left `gap`.
     static func space(for gap: Double, size: Double) -> Double {
@@ -134,7 +148,7 @@ extension WritingRun {
             let gap = written >= 0 ? written : begins - shown
             if gap < SetWord.widestGap * size {
                 place = shown + SetWord.space(for: gap, size: size)
-                let inTheWay = obstacles.map { begins - (start - $0) }.filter { $0 > shown && $0 < begins }.max()
+                let inTheWay = obstacles.map { begins - (start - $0) }.filter { $0 > shown }.max()
                 place = max(place, min(inTheWay.map { $0 + 0.4 * size } ?? place, begins))
             }
         }
