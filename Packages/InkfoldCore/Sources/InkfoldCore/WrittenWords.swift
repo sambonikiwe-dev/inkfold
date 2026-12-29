@@ -61,6 +61,7 @@ public struct WrittenWords {
             return .marks(word)
         }
         let isAhead = piece.centre.x > (last.map(\.centre.x).min() ?? 0)
+        print("TIME   word starts gap \(min(gap, written)) size \(size) line \(isOnLine) ahead \(isAhead)")
         return start(with: piece, continuesLine: isOnLine && isAhead && min(gap, written) < Self.widestGap * size)
     }
 

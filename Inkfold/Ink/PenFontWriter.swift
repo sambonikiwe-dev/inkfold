@@ -160,6 +160,7 @@ enum PenFontWriter {
         let height = run.fitted(to: set, saying: said, xHeight: book.xHeight)
         let isShort = said.filter(\.isLetter).count < 3
         let nextSize = place.sizes.size(for: height.letterHeight, inked: height.inkHeight, isShort: isShort, line: place.line?.size, last: lastSize)
+        print("TIME   \(said) run \(run.letterHeight) fitted \(height.letterHeight) ink \(height.inkHeight ?? -1) line \(place.line?.size ?? -1) next \(nextSize)")
         guard stretch.map(place.hand.fits) ?? true,
               let found = height.set(PenWord(set, space: 0.8 * book.xHeight), xHeight: book.xHeight, size: nextSize, after: place.previous, on: place.line)
         else { return (nil, kept, nil, nil, stretch) }
