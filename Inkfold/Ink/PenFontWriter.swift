@@ -18,6 +18,7 @@ enum PenFontWriter {
         var text = ""
         var read: Set<Date> = []
         var isHeld = false
+        var isUnclear = false
         var stretch: Double?
         var place: SetWord?
         var height: Double?
@@ -25,9 +26,10 @@ enum PenFontWriter {
     }
 
     /// What surrounds a single word: the ink before it, the text around it (`after` is
-    /// nil while the next word isn't known), how wide and tall the hand writes, the word
-    /// it closes up to, whose `covered` ink the font replaced, and one on the same `line`.
+    /// nil while the next word isn't known, `following` its ink), how wide and tall the hand
+    /// writes, the word it closes up to, whose `covered` ink is replaced, and its `line`.
     struct WordPlace {
+        var following: Set<Date> = []
         var covered: Set<Date> = []
         var printed: PrintedPage?
         let context: Set<Date>
@@ -55,11 +57,12 @@ enum PenFontWriter {
         let nothing = Outcome(drawing: drawing, added: [], replaced: [], kept: [])
         guard let book = PenFontBook.book(for: font) else { return nothing }
         let ink = drawing.strokes
-        let around = InkTidy.strokes(in: drawing, near: dates)
+        let around = InkTidy.strokes(in: drawing, near: dates.union(place?.following ?? []))
         let near = around.filter { InkTidy.canRewrite(ink[$0]) }
         let new = Set(near.indices.filter { dates.contains(ink[near[$0]].path.creationDate) })
         guard !new.isEmpty else { return nothing }
         let context = near.filter { place?.context.contains(ink[$0].path.creationDate) == true }
+        let following = near.filter { place?.following.contains(ink[$0].path.creationDate) == true }
         let points = near.map { finePoints(of: ink[$0]) }
         let runs = place == nil
             ? WritingRun.find(in: points, new: new, page: page)
@@ -73,12 +76,14 @@ enum PenFontWriter {
         var seen = Set<Date>()
         var stretch: Double?
         var setAs: SetWord?
+        var isUnclear = false
         var height: Double?
         var inkHeight: Double?
         for run in runs {
             let own = run.strokes.map { near[$0] }
-            let words = await read((context + own).map { ink[$0] }, run.angle, run.letterHeight).filter { word in
-                context.isEmpty || (word.start + word.end) / 2 > run.start
+            let words = await read((context + own + following).map { ink[$0] }, run.angle, run.letterHeight).filter { word in
+                let middle = (word.start + word.end) / 2
+                return (context.isEmpty || middle > run.start) && (following.isEmpty || middle < run.end)
             }.map { word in
                 word.isClear && book.words(in: word.text) == nil
                     ? ReadWord(text: word.text, start: word.start, end: word.end, isClear: false)
@@ -86,6 +91,7 @@ enum PenFontWriter {
             }
             let text = words.map(\.text).joined(separator: " ")
             texts.append(text)
+            isUnclear = isUnclear || words.isEmpty || !words.allSatisfy(\.isClear)
             seen.formUnion(own.map { ink[$0].path.creationDate })
             guard place.map({ isPlainText(text, in: $0) && !couldBeMark(text, strokes: own.count) }) ?? isPlainText(text) else { continue }
             if let place {
@@ -118,6 +124,7 @@ enum PenFontWriter {
         outcome.text = texts.joined(separator: " ")
         outcome.read = seen
         outcome.stretch = stretch
+        outcome.isUnclear = isUnclear
         if let place, place.after == nil, needsNextWord(outcome.text, after: place.before) {
             outcome.isHeld = true
             return outcome

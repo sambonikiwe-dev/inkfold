@@ -152,6 +152,15 @@ final class PenFontTests: XCTestCase {
         XCTAssertEqual(HandwritingReader.languages(from: supported, preferred: ["zu-ZA"]), ["en-US"])
     }
 
+    func testOnlyNamesAndNumbersMayBeMissingFromTheDictionary() {
+        for word in ["Nomsa", "SAP", "25", "3rd", "PR32", "Lindiwe,"] {
+            XCTAssertTrue(HandwritingReader.canBeUnknown(word), word)
+        }
+        for word in ["deanup", "wite", "tuRV", "HaRNINg", "I", "x"] {
+            XCTAssertFalse(HandwritingReader.canBeUnknown(word), word)
+        }
+    }
+
     func testHandwritingIsReadAndRewrittenWhenThePenRests() throws {
         let (session, page) = try openSession()
         session.writesInPenFont = true

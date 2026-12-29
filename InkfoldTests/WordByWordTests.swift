@@ -1,4 +1,5 @@
 import InkfoldCore
+import os
 import PDFKit
 import PencilKit
 import XCTest
@@ -375,6 +376,48 @@ final class WordByWordTests: XCTestCase {
         let found = gaps(on: page, in: session)
         XCTAssertEqual(found.count, 2, "\(found)")
         XCTAssertLessThan(found.max() ?? 0, 1.7, "\(found)")
+    }
+
+    func testAnUnclearWordIsReadAgainWithTheWordsAfterIt() throws {
+        let words = try write("people work better together")
+        let (session, page) = try open(reading: words)
+        session.autoTidy.words.rest = 0.2
+        let read = session.autoTidy.words.read
+        session.autoTidy.words.read = { strokes, angle, height in
+            let isHelped = strokes.contains { words[2].dates.contains($0.path.creationDate) }
+            return await read(strokes, angle, height).map { word in
+                ReadWord(text: word.text, start: word.start, end: word.end, isClear: isHelped || word.text != "people")
+            }
+        }
+        draw(words.prefix(2).flatMap(\.strokes), on: page, in: session)
+        XCTAssertTrue(wait { isGone(words[1], from: page, in: session) })
+        XCTAssertTrue(has(words[0], on: page, in: session))
+
+        draw(words.dropFirst(2).flatMap(\.strokes), on: page, in: session)
+        XCTAssertTrue(wait { words.allSatisfy { isGone($0, from: page, in: session) } })
+        let found = gaps(on: page, in: session)
+        XCTAssertEqual(found.count, 3, "\(found)")
+        XCTAssertLessThan(found.max() ?? 0, 1.7, "\(found)")
+        (1...3).forEach { _ in session.undoManager.undo() }
+        XCTAssertEqual(words.map { has($0, on: page, in: session) }, [true, false, true, true])
+        session.undoManager.undo()
+        XCTAssertTrue(has(words[1], on: page, in: session))
+    }
+
+    func testAWordNobodyCanReadIsLeftAloneAfterTheSecondTry() throws {
+        let words = try write("people work better together")
+        let (session, page) = try open(reading: words) { ["people"] }
+        session.autoTidy.words.rest = 0.2
+        let read = session.autoTidy.words.read
+        let tries = OSAllocatedUnfairLock(initialState: 0)
+        session.autoTidy.words.read = { strokes, angle, height in
+            tries.withLock { $0 += 1 }
+            return await read(strokes, angle, height)
+        }
+        draw(words.flatMap(\.strokes), on: page, in: session)
+        XCTAssertTrue(wait { words.dropFirst().allSatisfy { isGone($0, from: page, in: session) } })
+        XCTAssertFalse(wait(1.5) { isGone(words[0], from: page, in: session) })
+        XCTAssertLessThanOrEqual(tries.withLock { $0 }, words.count + 3)
     }
 
     func testANumberThatWaitedLeavesNoHole() throws {
