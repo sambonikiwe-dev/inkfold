@@ -24,6 +24,8 @@ public struct WritingRun {
         let stroke: Int
         let start: Double
         let end: Double
+        let top: Double
+        let bottom: Double
     }
 
     public let angle: Double
@@ -31,6 +33,7 @@ public struct WritingRun {
     let extents: [Extent]
     let base: (Double) -> Double
     let limit: Double
+    var isRough = false
 
     public var strokes: [Int] { extents.map(\.stroke) }
     public var start: Double { extents.map(\.start).min() ?? 0 }
@@ -100,7 +103,7 @@ public struct WritingRun {
         }
         let extents = written.map { piece -> Extent in
             let span = place(of: piece, on: line)
-            return Extent(stroke: piece.index, start: span.minX, end: span.maxX)
+            return Extent(stroke: piece.index, start: span.minX, end: span.maxX, top: span.minY, bottom: span.maxY)
         }.sorted { $0.start < $1.start }
         var groups: [[Extent]] = []
         var reached = -Double.infinity
@@ -124,7 +127,7 @@ public struct WritingRun {
     }
 
     /// How far it is from `point` to the edge of the page in a direction.
-    private static func room(from point: CGPoint, along angle: Double, in page: CGRect) -> Double {
+    static func room(from point: CGPoint, along angle: Double, in page: CGRect) -> Double {
         var room = Double.infinity
         let directions = [(cos(angle), Double(point.x - page.minX), Double(page.maxX - point.x)),
                           (sin(angle), Double(point.y - page.minY), Double(page.maxY - point.y))]
@@ -163,7 +166,7 @@ public struct WritingRun {
             let extents = owned[first..<index].flatMap { $0 }
             guard !extents.isEmpty else { continue }
             let next = owned[index...].joined().map(\.start).min().map { $0 - 0.4 * letterHeight } ?? limit
-            let run = WritingRun(angle: angle, letterHeight: letterHeight, extents: extents, base: base, limit: min(next, limit))
+            let run = WritingRun(angle: angle, letterHeight: letterHeight, extents: extents, base: base, limit: min(next, limit), isRough: isRough)
             result.append((run, words[first..<index].map(\.text)))
         }
         return result

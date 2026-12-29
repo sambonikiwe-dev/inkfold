@@ -38,6 +38,17 @@ struct MadeUpWriting {
         return result
     }
 
+    /// `text` in the same alphabet without any unevenness, the way a font holds it.
+    static func penWord(_ text: String) -> PenWord {
+        var strokes: [[CGPoint]] = []
+        var x = 0.0
+        for letter in text.compactMap(Self.letter) {
+            strokes += letter.strokes.map { stroke in stroke.map { CGPoint(x: x + Double($0.x), y: -Double($0.y)) } }
+            x += letter.width + 2.5
+        }
+        return PenWord(strokes: strokes, width: x)
+    }
+
     static func place(_ points: [CGPoint], at origin: CGPoint, degrees: Double) -> [CGPoint] {
         points.map { point in
             let turned = InkMath.turned(point, by: -degrees * .pi / 180)
