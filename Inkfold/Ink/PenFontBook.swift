@@ -6,6 +6,7 @@ import InkfoldCore
 /// included, and its pen strokes draw them.
 final class PenFontBook {
     let xHeight: Double
+    private(set) var letterWidth = 0.0
     private let font: CTFont
     private let letters: PenLetters
     private static let lock = NSLock()
@@ -31,6 +32,13 @@ final class PenFontBook {
         self.font = CTFontCreateWithFontDescriptor(descriptor, CGFloat(letters.unitsPerEm), nil)
         self.letters = letters
         xHeight = letters.xHeight
+        letterWidth = usualLetterWidth()
+    }
+
+    /// How wide this font's letters are on average, in x-heights.
+    private func usualLetterWidth() -> Double {
+        let sample = "thequickbrownfoxjumpsoverlazydog"
+        return (word(sample)?.width ?? 0) / xHeight / Double(sample.count)
     }
 
     /// `text` split at its spaces, or nil if this font can't write all of it.
