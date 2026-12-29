@@ -23,10 +23,9 @@ enum PenFontWriter {
         var height: Double?
     }
 
-    /// What surrounds a single word: the ink before it, which helps to read it, and
-    /// the text around it. `after` is nil while the next word isn't known yet. `hand`
-    /// and `sizes` are how wide and tall the words so far were written. The word closes
-    /// up to `previous` and shares the baseline of `line`.
+    /// What surrounds a single word: the ink before it, the text around it (`after` is
+    /// nil while the next word isn't known), how wide and tall the hand writes, the word
+    /// it closes up to and one that shows the baseline of its `line`.
     struct WordPlace {
         let context: Set<Date>
         let before: String
@@ -53,14 +52,15 @@ enum PenFontWriter {
         let nothing = Outcome(drawing: drawing, added: [], replaced: [], kept: [])
         guard let book = PenFontBook.book(for: font) else { return nothing }
         let ink = drawing.strokes
-        let near = InkTidy.strokes(in: drawing, near: dates).filter { InkTidy.canRewrite(ink[$0]) }
+        let around = InkTidy.strokes(in: drawing, near: dates)
+        let near = around.filter { InkTidy.canRewrite(ink[$0]) }
         let new = Set(near.indices.filter { dates.contains(ink[near[$0]].path.creationDate) })
         guard !new.isEmpty else { return nothing }
         let context = near.filter { place?.context.contains(ink[$0].path.creationDate) == true }
         let points = near.map { finePoints(of: ink[$0]) }
         let runs = place == nil
             ? WritingRun.find(in: points, new: new, page: page)
-            : [WritingRun.word(new, before: Set(near.indices.filter { context.contains(near[$0]) }), along: place?.line?.angle, in: points, page: page)].compactMap { $0 }
+            : [WritingRun.word(new, before: Set(near.indices.filter { context.contains(near[$0]) }), around: around.filter { !InkTidy.canRewrite(ink[$0]) }.map { finePoints(of: ink[$0]) }, along: place?.line?.angle, in: points, page: page)].compactMap { $0 }
 
         var written: [Int: [PKStroke]] = [:]
         var removed = Set<Int>()

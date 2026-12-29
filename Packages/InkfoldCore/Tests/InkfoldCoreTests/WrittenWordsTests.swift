@@ -70,7 +70,7 @@ final class WrittenWordsTests: XCTestCase {
     }
 
     func testAnotherColumnIsNoPartOfTheSentence() {
-        for (space, apart) in [(14.0, 40.0), (18, 40)] {
+        for (space, apart) in [(14.0, 40.0), (20, 40), (26, 52)] {
             for seed in [UInt64(4), 5, 6] {
                 var words = WrittenWords()
                 let hand = MadeUpWriting(seed: seed, shake: 0.15, space: space)

@@ -2,12 +2,10 @@ import CoreGraphics
 import Foundation
 
 extension WritingRun {
-    /// The run of one word whose strokes are already known to belong together. Two or
-    /// three letters say little about size and angle, so those come from the lines
-    /// nearby when there are any, and otherwise from `fitted(to:saying:xHeight:)`.
-    /// `before` are strokes of the word before it, which it may close up to, and `slope` is
-    /// the angle of the words already set on its line.
-    public static func word(_ word: Set<Int>, before: Set<Int> = [], along slope: Double? = nil, in strokes: [[CGPoint]], page: CGRect) -> WritingRun? {
+    /// The run of one word. A few letters say little about size and angle, so those come
+    /// from the lines nearby or `slope`, the angle of its line so far. It may close up to
+    /// the strokes in `before`. `marks` is ink that isn't writing but can be in the way.
+    public static func word(_ word: Set<Int>, before: Set<Int> = [], around marks: [[CGPoint]] = [], along slope: Double? = nil, in strokes: [[CGPoint]], page: CGRect) -> WritingRun? {
         let pieces = strokes.enumerated().compactMap { index, points -> InkPiece? in
             points.isEmpty ? nil : InkPiece(index: index, points: points)
         }
@@ -26,7 +24,8 @@ extension WritingRun {
         guard let start = letters.map(\.start).min(), let end = letters.map(\.end).max(),
               let top = letters.map(\.top).min(), let bottom = letters.map(\.bottom).max() else { return nil }
 
-        let others = extents(of: pieces.filter { !word.contains($0.index) }, at: angle)
+        let marks = marks.filter { !$0.isEmpty }.map { InkPiece(index: -1, points: $0) }
+        let others = extents(of: pieces.filter { !word.contains($0.index) } + marks, at: angle)
         let beside = others.filter { $0.bottom > top && $0.top < bottom && !before.contains($0.stroke) }
         let next = beside.map(\.start).filter { $0 > end - 0.2 * size }.min() ?? .infinity
         let line = host.flatMap { $0.letterHeight > 0.4 * size && $0.letterHeight < 1.1 * size ? $0 : nil }
@@ -44,10 +43,9 @@ extension WritingRun {
         )
     }
 
-    /// This run at the size and height its letters show once it is known what they
-    /// say: `words` stretched over the ink, balanced with the usual size of the strokes,
-    /// because tall letters are taller in some hands than in the font. A run measured on
-    /// a whole line keeps the line's size unless it is clearly off.
+    /// This run at the size its letters show once it is known what they say, balanced with
+    /// the usual size of the strokes, because some hands write tall letters taller than the
+    /// font. A run measured on a whole line keeps the line's size unless it is clearly off.
     public func fitted(to words: [PenWord], saying text: String, xHeight: Double) -> WritingRun {
         guard let ink = inked(words, saying: text, xHeight: xHeight) else { return self }
         let height = min(ink.height, largest(words, saying: text, xHeight: xHeight, tall: ink.height))

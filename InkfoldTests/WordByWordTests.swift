@@ -55,18 +55,18 @@ final class WordByWordTests: XCTestCase {
 
     /// Words made from the other font's letters, with ordinary spaces unless `space`,
     /// in letter heights, says otherwise.
-    private func write(_ text: String, at origin: CGPoint = CGPoint(x: 80, y: 300), size: Double = 11, space: Double = 1.3) throws -> [Written] {
+    private func write(_ text: String, at origin: CGPoint = CGPoint(x: 80, y: 300), size: Double = 11, space: Double = 1.3, spaces: [Double] = []) throws -> [Written] {
         let book = try XCTUnwrap(PenFontBook.book(for: .badScript))
         var x = origin.x
         var date = Date()
-        return try text.split(separator: " ").map { part in
+        return try text.split(separator: " ").enumerated().map { index, part in
             let word = String(part)
             let letters = try XCTUnwrap(book.words(in: word))
             let strokes = WritingRun.sample(of: letters, xHeight: book.xHeight, letterHeight: size).map { path -> PKStroke in
                 date.addTimeInterval(0.01)
                 return stroke(path.map { CGPoint(x: x + $0.x, y: origin.y + $0.y) }, at: date)
             }
-            x = PKDrawing(strokes: strokes).bounds.maxX + space * size
+            x = PKDrawing(strokes: strokes).bounds.maxX + (index < spaces.count ? spaces[index] : space) * size
             return Written(text: word, strokes: strokes)
         }
     }
@@ -315,13 +315,13 @@ final class WordByWordTests: XCTestCase {
 
     func testWordsWrittenFarApartCloseUpAndUndoPutsEachOneBack() throws {
         for font in PenFont.allCases {
-            let words = try write("people work better when they rest", space: 2.6)
+            let words = try write("people work better when they rest", space: 2.9)
             let (session, page) = try open(reading: words)
             session.penFont = font
             session.autoTidy.words.rest = 0.2
             draw(words.flatMap(\.strokes), on: page, in: session)
             let written = session.ink.lift(page)
-            XCTAssertEqual(try XCTUnwrap(gaps(on: page, in: session).max()), 2.6, accuracy: 0.4)
+            XCTAssertEqual(try XCTUnwrap(gaps(on: page, in: session).max()), 2.9, accuracy: 0.4)
             XCTAssertTrue(wait { words.allSatisfy { isGone($0, from: page, in: session) } })
             let found = gaps(on: page, in: session)
             XCTAssertEqual(found.count, 5, "\(font): \(found)")
@@ -331,6 +331,18 @@ final class WordByWordTests: XCTestCase {
             XCTAssertEqual(back.strokes.map(\.path.creationDate), written.strokes.map(\.path.creationDate))
             assertRect(back.bounds, written.bounds, tolerance: 0.01)
         }
+    }
+
+    func testUnevenGapsComeOutEven() throws {
+        let words = try write("people work better when they rest", spaces: [2.9, 0.9, 2.5, 1.4, 2])
+        let (session, page) = try open(reading: words)
+        session.autoTidy.words.rest = 0.2
+        draw(words.flatMap(\.strokes), on: page, in: session)
+        XCTAssertTrue(wait { words.allSatisfy { isGone($0, from: page, in: session) } })
+        let found = gaps(on: page, in: session)
+        XCTAssertEqual(found.count, 5, "\(found)")
+        XCTAssertLessThan((found.max() ?? 0) - (found.min() ?? 0), 0.8, "\(found)")
+        XCTAssertLessThan(found.max() ?? 0, 1.7, "\(found)")
     }
 
     func testAWordThatStaysInInkClosesUpToo() throws {
@@ -369,25 +381,23 @@ final class WordByWordTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(set), start, accuracy: 5)
     }
 
-    func testWordsDoNotSlideOverADrawing() throws {
-        let words = try write("room 25 has people", space: 2.6)
-        let gap = (PKDrawing(strokes: words[1].strokes).bounds.maxX + PKDrawing(strokes: words[2].strokes).bounds.minX) / 2
+    func testWordsDoNotSlideOverAHighlight() throws {
+        let words = try write("people work better", space: 2.6)
+        let middle = (PKDrawing(strokes: words[0].strokes).bounds.maxX + PKDrawing(strokes: words[1].strokes).bounds.minX) / 2
         let (session, page) = try open(reading: words)
-        draw(words.prefix(3).flatMap(\.strokes), on: page, in: session)
-        XCTAssertTrue(wait { isGone(words[0], from: page, in: session) })
-        let line = PKStroke(ink: PKInk(.marker, color: .yellow), path: stroke((0...10).map { CGPoint(x: gap, y: 288 + CGFloat($0)) }, at: Date(timeIntervalSinceNow: 3)).path)
-        session.inkDidChange(on: page, drawing: PKDrawing(strokes: session.ink.lift(page).strokes + [line]))
-        session.autoTidy.words.rest = 0.1
-        draw(words[3].strokes, on: page, in: session)
+        let line = PKStroke(ink: PKInk(.marker, color: .yellow), path: stroke((0...10).map { CGPoint(x: middle, y: 288 + CGFloat($0)) }).path)
+        session.inkDidChange(on: page, drawing: PKDrawing(strokes: [line]))
+        session.autoTidy.words.rest = 0.2
+        draw(words.flatMap(\.strokes), on: page, in: session)
         XCTAssertTrue(wait { words.allSatisfy { isGone($0, from: page, in: session) } })
-        let after = session.ink.lift(page).strokes.filter { $0.ink.inkType != .marker && $0.renderBounds.midX > gap }
-        let before = session.ink.lift(page).strokes.filter { $0.ink.inkType != .marker && $0.renderBounds.midX < gap }
-        XCTAssertGreaterThan(try XCTUnwrap(after.map(\.renderBounds.minX).min()), gap)
-        XCTAssertLessThan(try XCTUnwrap(before.map(\.renderBounds.maxX).max()), gap)
+        let bounds = session.ink.lift(page).strokes.filter { $0.ink.inkType != .marker }.map(\.renderBounds)
+        XCTAssertFalse(bounds.contains { $0.minX < middle && $0.maxX > middle })
+        let next = try XCTUnwrap(bounds.map(\.minX).filter { $0 > middle }.min())
+        XCTAssertLessThan(next, middle + 11, "It stayed where it was written")
     }
 
     func testWritingGoesOnBesideAWordThatClosedUp() throws {
-        let first = try write("people work", space: 2.8)
+        let first = try write("people work", space: 2.6)
         let (session, page) = try open(reading: first)
         session.autoTidy.words.rest = 0.2
         draw(first.flatMap(\.strokes), on: page, in: session)

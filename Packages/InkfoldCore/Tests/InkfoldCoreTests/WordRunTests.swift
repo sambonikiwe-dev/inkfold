@@ -119,6 +119,9 @@ final class WordRunTests: XCTestCase {
         let ringed = try XCTUnwrap(WritingRun.word(own, before: Set(near[0].indices), in: near[0] + near[1] + [ring], page: page))
         let inside = ringed.kept(size: first.size, after: first, on: first)
         XCTAssertEqual(inside.start.x, inside.inkStart.x, accuracy: 0.5, "A word left the ring drawn around it")
+
+        let marked = try XCTUnwrap(WritingRun.word(own, before: Set(near[0].indices), around: [line], in: near[0] + near[1], page: page))
+        XCTAssertGreaterThan(marked.kept(size: first.size, after: first, on: first).start.x, line[0].x, "It slid over a highlight")
     }
 
     func testALateWordPullsTheNextOneBackToIt() throws {

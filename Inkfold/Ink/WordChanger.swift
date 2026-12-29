@@ -2,10 +2,9 @@ import InkfoldCore
 import PDFKit
 import PencilKit
 
-/// Changes handwriting a word at a time, once the pen has moved on to the next one
-/// or rests. Words are worked out while the pen keeps writing and put on the page
-/// only between strokes, so nothing being written is lost. Each word closes up to the
-/// one before it, so a line reads as one sentence.
+/// Changes handwriting a word at a time, once the pen has moved on or rests, and closes
+/// each word up to the one before it. Words go on the page only between strokes, so
+/// nothing being written is lost.
 final class WordChanger {
     private enum State {
         case writing

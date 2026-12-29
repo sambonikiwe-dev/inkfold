@@ -51,8 +51,8 @@ public struct SetWord: Equatable {
         return step < -0.02 * size ? CGVector(dx: step * cos(angle), dy: step * sin(angle)) : nil
     }
 
-    /// `WrittenWords` decides which words make a sentence, by the gaps of the hand. This
-    /// only catches a word that was moved away since.
+    /// `WrittenWords` decides which words make a sentence. This only catches a word that
+    /// was moved away since.
     static let widestGap = 8.0
 
     /// The space to leave where a hand left `gap`.
