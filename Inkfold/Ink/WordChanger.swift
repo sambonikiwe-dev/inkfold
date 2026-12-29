@@ -434,6 +434,7 @@ final class WordChanger {
             changed.merge(moves.strokes) { $1 }
             moved = moves.words
         }
+        print("TIME \(Date().timeIntervalSince1970) word \(index) help \(change.help) unclear \(isUnclear) removed \(removed.count) added \(added.count) changed \(changed.count) moved \(moved) size \(session.penFontSize ?? -1) place \(change.written?.place.map { "\($0.start.x) \($0.end.x) ink \($0.inkStart.x) \($0.inkEnd.x) size \($0.size)" } ?? "none") previous \(change.previous?.end.x ?? -1) continues \(words.map(\.continuesLine)) places \(words.map { $0.place.map { "\($0.start.x)-\($0.end.x)" } ?? "none" })")
         guard !removed.isEmpty || !changed.isEmpty else { return }
         let place = drawing.strokes.firstIndex { removed.contains($0.path.creationDate) }
         let strokes = drawing.strokes.enumerated().flatMap { number, stroke -> [PKStroke] in

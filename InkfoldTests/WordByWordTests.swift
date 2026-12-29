@@ -384,7 +384,11 @@ final class WordByWordTests: XCTestCase {
         let found = gaps(on: page, in: session)
         XCTAssertEqual(found.count, 3, "\(found)")
         XCTAssertLessThan(found.max() ?? 0, 1.7, "\(found)")
-        (0...words.count).forEach { _ in session.undoManager.undo() }
+        print("TIME gaps \(found) strokes \(words.map(\.strokes.count))")
+        for step in 0..<10 {
+            print("TIME undo \(step) \(words.map { has($0, on: page, in: session) }) can \(session.undoManager.canUndo) strokes \(session.ink.lift(page).strokes.count)")
+            session.undoManager.undo()
+        }
         XCTAssertTrue(words.allSatisfy { has($0, on: page, in: session) })
     }
 

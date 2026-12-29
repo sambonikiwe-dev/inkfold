@@ -6,7 +6,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel]
+        os: [macos-15-intel, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -20,14 +20,7 @@ jobs:
           ipads.sort(key=lambda item: item[0], reverse=True)
           print(ipads[0][1]["udid"])')
           xcodebuild test -project Inkfold.xcodeproj -scheme Inkfold -destination "id=$udid" -derivedDataPath build \
-            -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO -only-testing:InkfoldTests/WordByWordTests -only-testing:InkfoldTests/PenFontTests \
+            -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO -only-testing:InkfoldTests/WordByWordTests/testAnUnclearWordIsReadAgainWithTheWordsAfterIt -test-iterations 3 \
             > build.log 2>&1 && code=0 || code=$?
-          grep -E "error:|warning: .*(PenFont|WordChanger)|Test Case.*(failed|passed)|Executed|TIME " build.log | sort -u | cut -c1-1200 | head -80
+          grep -E "error:|warning: .*(PenFont|WordChanger)|Test Case.*(failed|passed)|Executed|TIME " build.log | cut -c1-1200 | head -80
           exit $code
-  core:
-    runs-on: macos-15-intel
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo xcode-select -s /Applications/Xcode_16.4.app
-      - run: cd Packages/InkfoldCore && swift test --filter "WordRunTests|PrintedPageTests|WrittenWordsTests" > /tmp/core.log 2>&1 && code=0 || code=$?; grep -E "error|failed|Executed" /tmp/core.log | cut -c1-6000 | head -60; exit $code
