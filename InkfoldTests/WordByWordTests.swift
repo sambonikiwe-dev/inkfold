@@ -339,6 +339,21 @@ final class WordByWordTests: XCTestCase {
         }
     }
 
+    func testProbeSizesBesideInk() throws {
+        for text in ["people work better together", "when we write it looks good", "my garden gets better every day", "testing the cleanup as you write", "go again and see the water"] {
+            let count = text.split(separator: " ").count
+            for left in 0..<count {
+                let words = try write(text, space: 2)
+                let (session, page) = try open(reading: words) { [words[left].text] }
+                session.autoTidy.words.rest = 0.1
+                print("TIME case \(text) left \(words[left].text)")
+                draw(words.flatMap(\.strokes), on: page, in: session)
+                let done = wait(5) { words.indices.allSatisfy { $0 == left || isGone(words[$0], from: page, in: session) } }
+                print("TIME   done \(done) gaps \(gaps(on: page, in: session))")
+            }
+        }
+    }
+
     func testUnevenGapsComeOutEven() throws {
         let words = try write("people work better when they rest", spaces: [2.9, 0.9, 2.5, 1.4, 2])
         let (session, page) = try open(reading: words)
