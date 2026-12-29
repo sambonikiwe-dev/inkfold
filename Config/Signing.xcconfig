@@ -7,3 +7,9 @@ INKFOLD_TEAM_ID =
 // Run scripts/set-ad-ids.sh with the real IDs once the AdMob account exists.
 INKFOLD_ADMOB_APP_ID = ca-app-pub-3940256099942544~1458791347
 INKFOLD_ADMOB_BANNER_ID = ca-app-pub-3940256099942544/2435281174
+
+// The privacy policy page, without https://, and the support email behind the
+// Library menu. Run scripts/set-links.sh once the page is live. While one is empty,
+// its menu item stays hidden, and Release builds stop.
+INKFOLD_PRIVACY_PAGE =
+INKFOLD_SUPPORT_EMAIL =

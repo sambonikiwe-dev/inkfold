@@ -4,6 +4,7 @@ import UIKit
 /// A two-page sample PDF that screen tests open with the `-InkfoldUITestSample` launch argument.
 enum UITestFixture {
     static let launchArgument = "-InkfoldUITestSample"
+    private static let sampleName = "Inkfold Sample.pdf"
     static let adPlaceholderArgument = "-InkfoldAdPlaceholder"
 
     static var isRequested: Bool {
@@ -16,8 +17,13 @@ enum UITestFixture {
         BackupStore.shared.entries().forEach(BackupStore.shared.discard)
     }
 
+    /// Takes samples opened by earlier screen tests off the list, copies included.
+    static func clearSamples(from model: LibraryModel) {
+        model.index.records.filter { $0.displayName == sampleName }.forEach(model.remove)
+    }
+
     static func makeSample() -> URL? {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Inkfold Sample.pdf")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(sampleName)
         let bounds = CGRect(x: 0, y: 0, width: 612, height: 792)
         let data = UIGraphicsPDFRenderer(bounds: bounds).pdfData { context in
             for number in 1...2 {

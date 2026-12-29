@@ -109,6 +109,13 @@ final class InkfoldUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Ad privacy choices"].waitForExistence(timeout: 10), "No Ad privacy choices in the Library menu. Screen:\n\(app.debugDescription)")
     }
 
+    func testLibraryMenuOffersThePrivacyPolicyAndSupport() {
+        let app = launch(withSample: false, extraArguments: ["-InkfoldSampleLinks"])
+        press(app.buttons["Library options"])
+        XCTAssertTrue(app.buttons["Privacy policy"].waitForExistence(timeout: 10), "No Privacy policy in the Library menu. Screen:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Contact support"].exists)
+    }
+
     func testTheWritingScreenHasNoAd() {
         let app = openSample()
         let banner = app.descendants(matching: .any).matching(identifier: "Ad banner").firstMatch

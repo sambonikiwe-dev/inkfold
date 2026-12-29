@@ -91,7 +91,7 @@ final class HighlightStore: ObservableObject {
     }
 
     private static func outcome(for record: DocumentRecord, knownDate: Date?) -> Outcome {
-        guard let url = try? DocumentFile.resolve(bookmark: record.bookmark, name: record.displayName) else {
+        guard let url = try? CopyFolder.shared.url(for: record) else {
             return .failed(.missing)
         }
         let file = DocumentFile(url: url)

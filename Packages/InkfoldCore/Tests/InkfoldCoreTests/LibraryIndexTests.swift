@@ -77,6 +77,38 @@ final class LibraryIndexTests: XCTestCase {
         XCTAssertEqual(place("/private/var/mobile/Library/CloudStorage/GoogleDrive-me/OneDrive copies/x.pdf"), .googleDrive)
     }
 
+    func testKeptCopiesStayCopiesWhenTheAppFolderMoves() {
+        let app = "/var/mobile/Containers/Data/Application/ABC"
+        let kept = "/var/mobile/Containers/Data/Application/OLD/Library/Application Support/\(FileSource.keptCopiesFolder)/1/x.pdf"
+        XCTAssertTrue(FileSource.isLocalCopy(path: kept, appContainerPath: app))
+        XCTAssertFalse(FileSource.isTemporaryCopy(path: app + "/Library/Application Support/\(FileSource.keptCopiesFolder)/1/x.pdf", appContainerPath: app))
+        XCTAssertTrue(FileSource.isTemporaryCopy(path: "/private" + app + "/Documents/Inbox/x.pdf", appContainerPath: app))
+        XCTAssertTrue(FileSource.isTemporaryCopy(path: app + "/tmp/x.pdf", appContainerPath: app))
+        XCTAssertFalse(FileSource.isLocalCopy(path: app + "/Documents/x.pdf", appContainerPath: app))
+    }
+
+    func testMovingAFileKeepsItsRecord() {
+        var index = LibraryIndex()
+        let first = index.recordOpen(displayName: "x.pdf", pathKey: "/tmp/x.pdf", bookmark: Data(), source: .thisDevice)
+        index.update(first.id) { $0.lastPageIndex = 3; $0.isPinned = true }
+        index.move(from: "/tmp/x.pdf", to: "/kept/x.pdf")
+        let again = index.recordOpen(displayName: "x.pdf", pathKey: "/kept/x.pdf", bookmark: Data([1]), source: .thisDevice)
+        XCTAssertEqual(again.id, first.id)
+        XCTAssertEqual(again.lastPageIndex, 3)
+        XCTAssertTrue(again.isPinned)
+        XCTAssertEqual(index.records.count, 1)
+    }
+
+    func testPruningNeverDropsAKeptCopy() {
+        var index = LibraryIndex(recentLimit: 1)
+        let kept = "/app/\(FileSource.keptCopiesFolder)/1/x.pdf"
+        index.recordOpen(displayName: "x", pathKey: kept, bookmark: Data(), source: .thisDevice, at: Date(timeIntervalSince1970: 0))
+        for step in 1...3 {
+            index.recordOpen(displayName: "f\(step)", pathKey: "f\(step)", bookmark: Data(), source: .files, at: Date(timeIntervalSince1970: Double(step)))
+        }
+        XCTAssertEqual(Set(index.records.map(\.pathKey)), [kept, "f3"])
+    }
+
     func testProgressText() {
         let record = DocumentRecord(displayName: "x", pathKey: "x", bookmark: Data(), source: .files, lastPageIndex: 2, pageCount: 10)
         XCTAssertEqual(record.progressText, "Page 3 of 10")
