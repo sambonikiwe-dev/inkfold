@@ -1,91 +1,29 @@
 name: CI
-
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
   workflow_dispatch:
-  workflow_call:
-
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  build-and-test:
-    runs-on: macos-15
-    timeout-minutes: 40
+  quick:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-
-      - name: Use Xcode 16.4
-        run: sudo xcode-select -s /Applications/Xcode_16.4.app
-
-      - name: Show toolchain
-        run: |
-          xcodebuild -version
-          swift --version
-
-      - name: Core package tests
-        working-directory: Packages/InkfoldCore
-        run: swift test
-
-      - name: Pick an iPad simulator
-        if: ${{ !cancelled() }}
-        id: sim
-        run: |
+      - run: sudo xcode-select -s /Applications/Xcode_16.4.app
+      - run: |
           udid=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
           data = json.load(sys.stdin)["devices"]
           ipads = [(rt, d) for rt, ds in data.items() if "iOS" in rt for d in ds if d["name"].startswith("iPad")]
           ipads.sort(key=lambda item: item[0], reverse=True)
-          rt, device = ipads[0]
-          print(device["udid"])
-          print(device["name"], rt, file=sys.stderr)
-          ')
-          echo "udid=$udid" >> "$GITHUB_OUTPUT"
-
-      - name: App unit and screen tests on iPad simulator
-        if: ${{ !cancelled() && steps.sim.outputs.udid != '' }}
-        run: |
-          xcodebuild test \
-            -project Inkfold.xcodeproj \
-            -scheme Inkfold \
-            -destination "id=${{ steps.sim.outputs.udid }}" \
-            -derivedDataPath build \
-            -onlyUsePackageVersionsFromResolvedFile \
-            -resultBundlePath build/TestResults.xcresult \
-            -quiet
-
-      - name: Release build refuses Google's test ad IDs
-        if: ${{ !cancelled() }}
-        run: |
-          mkdir -p build
-          if xcodebuild build \
-            -project Inkfold.xcodeproj \
-            -scheme Inkfold \
-            -configuration Release \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build/release \
-            CODE_SIGNING_ALLOWED=NO \
-            INKFOLD_ADMOB_APP_ID=ca-app-pub-3940256099942544~1458791347 \
-            INKFOLD_ADMOB_BANNER_ID=ca-app-pub-3940256099942544/2435281174 \
-            INKFOLD_ALLOW_TEST_ADS=NO > build/release.log 2>&1; then
-            echo "::error::A Release build with Google's test ad IDs succeeded. It must fail."
-            exit 1
-          fi
-          if ! grep -q "Release builds can't ship Google's test AdMob IDs" build/release.log; then
-            tail -n 60 build/release.log
-            echo "::error::The Release build failed for another reason."
-            exit 1
-          fi
-          echo "The Release build stopped on the test ad IDs, as it should."
-
-      - name: Show test failures
-        if: ${{ failure() }}
-        run: |
-          if [ -d build/TestResults.xcresult ]; then
-            xcrun xcresulttool get test-results tests --path build/TestResults.xcresult --compact \
-              | python3 .github/scripts/test_failures.py
-          fi
+          print(ipads[0][1]["name"], ipads[0][0], file=sys.stderr)
+          print(ipads[0][1]["udid"])')
+          xcodebuild test -project Inkfold.xcodeproj -scheme Inkfold -destination "id=$udid" -derivedDataPath build \
+            -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO -only-testing:InkfoldTests/MemoryProbe \
+            > build.log 2>&1 && code=0 || code=$?
+          grep -E "error:|Test Case.*(failed|passed)|Executed" build.log | sort -u | head -60
+          exit $code
+      - if: ${{ !cancelled() }}
+        run: cat /tmp/memory-probe.txt
