@@ -24,6 +24,8 @@ Inkfold keeps a few things on your device only:
 
 - the list of recent and pinned files, with bookmarks so it can reopen them;
 - a backup copy of a PDF while it's open, deleted after a good save;
+- your version of a PDF if it couldn't be saved back, until you discard it;
+- PDFs that reached Inkfold as a copy, until you take them off the Library list;
 - your tool, colour and Pencil settings;
 - page templates you save;
 - research projects, codebooks and tagged excerpts;

@@ -21,6 +21,10 @@
 	<string>$(INKFOLD_ADMOB_APP_ID)</string>
 	<key>InkfoldBannerUnitID</key>
 	<string>$(INKFOLD_ADMOB_BANNER_ID)</string>
+	<key>InkfoldPrivacyPage</key>
+	<string>$(INKFOLD_PRIVACY_PAGE)</string>
+	<key>InkfoldSupportEmail</key>
+	<string>$(INKFOLD_SUPPORT_EMAIL)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

@@ -174,6 +174,7 @@ final class DocumentSession: ObservableObject, Identifiable {
     @Published private(set) var copyState: CopyState
     @Published private(set) var spacePlacement: SpacePlacement = .idle
     @Published var asksToRemoveWriting = false
+    @Published var asksBeforeLosingEdits = false
     private var selectedSpace: AddedSpace?
     private var knownSpaces: [ObjectIdentifier: [AddedSpace]] = [:]
     private let shownText = ShownText()
@@ -187,6 +188,9 @@ final class DocumentSession: ObservableObject, Identifiable {
 
     var pathKey: String { file.pathKey }
     let backup: BackupEntry?
+    var backgroundTasks = BackgroundTasks.app
+    private let backups: BackupStore
+    private(set) var isFinished = false
     private var saveWork: DispatchWorkItem?
     private var isWriting = false
     private var needsAnotherSave = false
@@ -196,12 +200,13 @@ final class DocumentSession: ObservableObject, Identifiable {
     private var overwritesNextConflict = false
     private var pencilSwitch = PencilToolSwitch()
 
-    init(file: DocumentFile, data: Data, recordID: UUID, startPage: Int) throws {
+    init(file: DocumentFile, data: Data, recordID: UUID, startPage: Int, backups: BackupStore = .shared) throws {
         engine = try PDFKitEngine(data: data)
         self.file = file
         self.recordID = recordID
         displayName = file.displayName
-        backup = BackupStore.shared.makeBackup(of: data, displayName: file.displayName)
+        self.backups = backups
+        backup = backups.makeBackup(of: data, displayName: file.displayName)
         knownModification = file.modificationDate()
         knownDigest = SHA256.hash(data: data)
         pageCount = engine.pageCount
@@ -1091,19 +1096,22 @@ final class DocumentSession: ObservableObject, Identifiable {
     }
 
     /// Keeps the ink as written when the app stops being active, and saves it once
-    /// the app is in the background.
+    /// the app is in the background, with time from iPadOS to finish a large PDF.
     func leaveApp(inBackground: Bool) {
         autoTidy.cancel()
         if inBackground {
-            saveNow()
+            let time = BackgroundTime("Save PDF", from: backgroundTasks)
+            saveNow { time.end() }
         }
     }
 
-    /// Saves, then drops the backup of the original unless the save failed.
+    /// Saves, then drops the backup of the original unless the save failed. The ink
+    /// stays live, so the PDF can stay open if its notes have nowhere to go.
     func close(completion: @escaping () -> Void) {
         autoTidy.stop()
-        ink.settleAll()
+        let time = BackgroundTime("Close PDF", from: backgroundTasks)
         saveNow { [weak self] in
+            defer { time.end() }
             guard let self else { return completion() }
             switch self.saveState {
             case .failed, .conflict:
@@ -1113,10 +1121,22 @@ final class DocumentSession: ObservableObject, Identifiable {
                 break
             }
             if let backup = self.backup {
-                BackupStore.shared.discard(backup)
+                self.backups.discard(backup)
             }
             completion()
         }
+    }
+
+    /// Notes that everything about closing is settled, so it never happens twice.
+    func finish() {
+        isFinished = true
+    }
+
+    /// Carries on after a close that found nowhere to keep the latest changes, and
+    /// asks what to do with them.
+    func stayOpen() {
+        autoTidy.resume()
+        asksBeforeLosingEdits = true
     }
 
     private func finishPendingCompletions() {

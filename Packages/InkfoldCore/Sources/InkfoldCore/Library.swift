@@ -55,9 +55,24 @@ public enum FileSource: String, Codable, CaseIterable {
         return source == .files ? nil : source
     }
 
-    /// True when a file sits in the app's own inbox or temporary folder, which is
-    /// where iPadOS puts a copy when a provider can't hand over the original.
+    /// The folder Inkfold moves opened copies into.
+    public static let keptCopiesFolder = "InkfoldOpenedCopies"
+
+    /// True when a PDF reached the app as a copy, because its provider couldn't hand
+    /// over the original.
     public static func isLocalCopy(path: String, appContainerPath: String) -> Bool {
+        isKeptCopy(path: path) || isTemporaryCopy(path: path, appContainerPath: appContainerPath)
+    }
+
+    /// True for a copy in the folder Inkfold keeps them in. The rest of the path
+    /// doesn't count, because an app update can change it.
+    public static func isKeptCopy(path: String) -> Bool {
+        path.contains("/\(keptCopiesFolder)/")
+    }
+
+    /// True when a file sits in the app's own inbox or temporary folder, where
+    /// iPadOS puts copies and can clear them.
+    public static func isTemporaryCopy(path: String, appContainerPath: String) -> Bool {
         let lower = withoutPrivatePrefix(path.lowercased())
         let container = withoutPrivatePrefix(appContainerPath.lowercased())
         guard !container.isEmpty, lower.hasPrefix(container) else { return false }
@@ -159,6 +174,13 @@ public struct LibraryIndex: Codable, Equatable {
         change(&records[index])
     }
 
+    /// Points a listed file at its new place, keeping its id, pin and reading position.
+    public mutating func move(from oldPathKey: String, to newPathKey: String) {
+        guard !records.contains(where: { $0.pathKey == newPathKey }),
+              let index = records.firstIndex(where: { $0.pathKey == oldPathKey }) else { return }
+        records[index].pathKey = newPathKey
+    }
+
     public mutating func remove(_ id: UUID) {
         records.removeAll { $0.id == id }
     }
@@ -201,9 +223,10 @@ public struct LibraryIndex: Codable, Equatable {
         }
     }
 
-    /// Keeps every pinned file and the most recent unpinned ones up to the limit.
+    /// Keeps every pinned file and the most recent unpinned ones up to the limit. A
+    /// kept copy always stays, since this list is the only way to it.
     mutating func prune() {
-        let unpinned = records.filter { !$0.isPinned }.sorted { $0.lastOpened > $1.lastOpened }
+        let unpinned = records.filter { !$0.isPinned && !FileSource.isKeptCopy(path: $0.pathKey) }.sorted { $0.lastOpened > $1.lastOpened }
         guard unpinned.count > recentLimit else { return }
         let drop = Set(unpinned.dropFirst(recentLimit).map(\.id))
         records.removeAll { drop.contains($0.id) }

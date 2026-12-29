@@ -118,7 +118,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = A1F000000000000000000020 /* Build configuration list for PBXNativeTarget "Inkfold" */;
 			buildPhases = (
-				A1F000000000000000000060 /* Check AdMob IDs for release */,
+				A1F000000000000000000060 /* Check settings for release */,
 				A1F000000000000000000007 /* Sources */,
 				A1F000000000000000000003 /* Frameworks */,
 				A1F000000000000000000008 /* Resources */,
@@ -258,7 +258,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		A1F000000000000000000060 /* Check AdMob IDs for release */ = {
+		A1F000000000000000000060 /* Check settings for release */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -268,14 +268,14 @@
 			);
 			inputPaths = (
 			);
-			name = "Check AdMob IDs for release";
+			name = "Check settings for release";
 			outputFileListPaths = (
 			);
 			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "if [ \"$CONFIGURATION\" = \"Release\" ] && [ \"${INKFOLD_ALLOW_TEST_ADS:-NO}\" != \"YES\" ]; then\n  case \"$INKFOLD_ADMOB_APP_ID $INKFOLD_ADMOB_BANNER_ID\" in\n    *ca-app-pub-3940256099942544*)\n      echo \"error: Release builds can't ship Google's test AdMob IDs. Run scripts/set-ad-ids.sh with Inkfold's real IDs, or set INKFOLD_ALLOW_TEST_ADS=YES for an internal test build.\"\n      exit 1\n      ;;\n  esac\nfi\n";
+			shellScript = "if [ \"$CONFIGURATION\" = \"Release\" ] && [ \"${INKFOLD_ALLOW_TEST_ADS:-NO}\" != \"YES\" ]; then\n  case \"$INKFOLD_ADMOB_APP_ID $INKFOLD_ADMOB_BANNER_ID\" in\n    *ca-app-pub-3940256099942544*)\n      echo \"error: Release builds can't ship Google's test AdMob IDs. Run scripts/set-ad-ids.sh with Inkfold's real IDs, or set INKFOLD_ALLOW_TEST_ADS=YES for an internal test build.\"\n      exit 1\n      ;;\n  esac\n  if [ -z \"$INKFOLD_PRIVACY_PAGE\" ] || [ -z \"$INKFOLD_SUPPORT_EMAIL\" ]; then\n    echo \"error: Release builds need the privacy policy page and support email for the Library menu. Run scripts/set-links.sh with both.\"\n    exit 1\n  fi\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

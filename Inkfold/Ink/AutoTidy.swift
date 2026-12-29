@@ -86,6 +86,11 @@ final class AutoTidy {
         isStopped = true
     }
 
+    /// Starts again, because the document stays open after all.
+    func resume() {
+        isStopped = false
+    }
+
     private func waitForPause() {
         timer?.cancel()
         guard !isPenDown, !waiting.isEmpty else { return }

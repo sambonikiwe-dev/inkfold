@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 struct ReaderView: View {
     @ObservedObject var session: DocumentSession
     let onClose: () -> Void
+    let onCloseWithoutSaving: () -> Void
     let onOpenOther: (ExcerptPlace) -> Void
 
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -17,7 +18,7 @@ struct ReaderView: View {
     @State private var showsThemes = false
     @State private var excerptPlace: ExcerptPlace?
     @State private var exportName = ""
-    @State private var keepsBothAfterExport = false
+    @State private var closesAfterExport = false
     @State private var conflictDismissed = false
     @State private var showsExporter = false
     @State private var exportFile: PDFFile?
@@ -98,8 +99,8 @@ struct ReaderView: View {
                     session.didSaveBack(to: url)
                 }
             }
-            if keepsBothAfterExport {
-                keepsBothAfterExport = false
+            if closesAfterExport {
+                closesAfterExport = false
                 if case .success = result {
                     session.leaveOriginalAlone()
                     onClose()
@@ -112,6 +113,13 @@ struct ReaderView: View {
             Button("Decide later", role: .cancel) {}
         } message: {
             Text("Another app or device saved a different version while you were editing. Saving yours replaces that version. Keeping both saves yours as a separate PDF and closes this one, leaving the other version as it is.")
+        }
+        .alert("Your last changes aren't saved yet", isPresented: $session.asksBeforeLosingEdits) {
+            Button("Export a copy", action: exportThenClose)
+            Button("Close without saving", role: .destructive, action: onCloseWithoutSaving)
+            Button("Keep open", role: .cancel) {}
+        } message: {
+            Text("Inkfold couldn't save them to the file or keep a backup on this iPad. Export a copy somewhere else, or free up some space and tap Done again.")
         }
         .onAppear(perform: session.readerAppeared)
         .onChange(of: session.saveState) { _, state in
@@ -269,16 +277,31 @@ struct ReaderView: View {
 
     private var conflictShown: Binding<Bool> {
         Binding(
-            get: { session.saveState == .conflict && !conflictDismissed && !showsExporter },
+            get: { session.saveState == .conflict && !conflictDismissed && !showsExporter && !session.asksBeforeLosingEdits },
             set: { if !$0 { conflictDismissed = true } }
         )
     }
 
+    private func exportThenClose() {
+        guard let data = session.exportData() else {
+            session.notice = "Inkfold couldn't prepare a copy. Your changes are still in this open PDF."
+            return
+        }
+        startExport(data, named: session.displayName, closing: true)
+    }
+
     private func keepBoth() {
         guard let data = session.exportData() else { return }
-        exportName = ((session.displayName as NSString).deletingPathExtension) + " (my edits).pdf"
+        startExport(data, named: ((session.displayName as NSString).deletingPathExtension) + " (my edits).pdf", closing: true)
+    }
+
+    /// Every export says what follows it, so one that was cancelled never decides
+    /// what happens after the next.
+    private func startExport(_ data: Data, named name: String, closing: Bool = false, savingBack: Bool = false) {
+        exportName = name
         exportFile = PDFFile(data: data)
-        keepsBothAfterExport = true
+        closesAfterExport = closing
+        savesBack = savingBack
         showsExporter = true
     }
 
@@ -332,23 +355,16 @@ struct ReaderView: View {
 
     private func saveBack() {
         guard let data = session.exportData() else { return }
-        exportName = session.displayName
-        exportFile = PDFFile(data: data)
-        savesBack = true
-        showsExporter = true
+        startExport(data, named: session.displayName, savingBack: true)
     }
 
     private func exportCopy() {
         guard let data = session.exportData() else { return }
-        exportName = session.displayName
-        exportFile = PDFFile(data: data)
-        showsExporter = true
+        startExport(data, named: session.displayName)
     }
 
     private func exportFlattenedCopy() {
         guard let data = session.flattenedData() else { return }
-        exportName = ((session.displayName as NSString).deletingPathExtension) + " (flattened).pdf"
-        exportFile = PDFFile(data: data)
-        showsExporter = true
+        startExport(data, named: ((session.displayName as NSString).deletingPathExtension) + " (flattened).pdf")
     }
 }

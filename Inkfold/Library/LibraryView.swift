@@ -13,7 +13,10 @@ struct LibraryView: View {
     @State private var showsImporter = false
     @State private var showsThemes = false
     @State private var excerptPlace: ExcerptPlace?
+    @State private var copyToRemove: DocumentRecord?
+    private let links = AppLinks.current
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openURL) private var openURL
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
 
     var body: some View {
@@ -78,17 +81,9 @@ struct LibraryView: View {
                         Label("Open PDF", systemImage: "plus")
                     }
                 }
-                if ads.showsPrivacyOptions {
+                if ads.showsPrivacyOptions || !links.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            Button {
-                                ads.presentPrivacyOptions()
-                            } label: {
-                                Label("Ad privacy choices", systemImage: "hand.raised")
-                            }
-                        } label: {
-                            Label("Library options", systemImage: "ellipsis.circle")
-                        }
+                        optionsMenu
                     }
                 }
             }
@@ -114,6 +109,8 @@ struct LibraryView: View {
         .fullScreenCover(item: $model.openSession, onDismiss: model.openNext) { session in
             ReaderView(session: session) {
                 model.close(session)
+            } onCloseWithoutSaving: {
+                model.closeWithoutSaving(session)
             } onOpenOther: { place in
                 model.close(session, thenOpen: place.recordID, page: place.page)
             }
@@ -129,6 +126,20 @@ struct LibraryView: View {
         } message: {
             Text(model.errorMessage ?? "")
         }
+        .alert(
+            "Delete this copy?",
+            isPresented: Binding(
+                get: { copyToRemove != nil },
+                set: { if !$0 { copyToRemove = nil } }
+            ),
+            presenting: copyToRemove
+        ) { record in
+            Button("Delete copy", role: .destructive) { model.remove(record) }
+            Button("Keep", role: .cancel) {}
+        } message: { record in
+            Text("\(record.displayName) is a copy that only Inkfold has. Taking it off the list deletes it with its notes, unless you've saved it back somewhere.")
+        }
+        .background(WindowReader { model.watch($0) })
         .onChange(of: consentFormMayAppear) {
             ads.libraryAppeared(bannerEligible: consentFormMayAppear)
         }
@@ -164,9 +175,56 @@ struct LibraryView: View {
         #if DEBUG
         if UITestFixture.isRequested, let url = UITestFixture.makeSample() {
             UITestFixture.clearBackups()
+            UITestFixture.clearSamples(from: model)
             model.open(url: url)
         }
         #endif
+    }
+
+    private var optionsMenu: some View {
+        Menu {
+            if ads.showsPrivacyOptions {
+                Button {
+                    ads.presentPrivacyOptions()
+                } label: {
+                    Label("Ad privacy choices", systemImage: "hand.raised")
+                }
+            }
+            if let policy = links.privacyPolicy {
+                Button {
+                    open(policy, orSay: "Inkfold couldn't open the privacy policy. It's at \(policy.absoluteString).")
+                } label: {
+                    Label("Privacy policy", systemImage: "doc.text")
+                }
+            }
+            if let mail = links.supportMail, let address = links.supportEmail {
+                Button {
+                    open(mail, orSay: "Inkfold couldn't start an email. Write to \(address) from any mail app.")
+                } label: {
+                    Label("Contact support", systemImage: "envelope")
+                }
+            }
+        } label: {
+            Label("Library options", systemImage: "ellipsis.circle")
+        }
+    }
+
+    private func open(_ link: URL, orSay problem: String) {
+        openURL(link) { opened in
+            if !opened {
+                model.errorMessage = problem
+            }
+        }
+    }
+
+    /// A PDF that lives elsewhere just leaves the list. A copy only Inkfold has would
+    /// be deleted, so that asks first.
+    private func askToRemove(_ record: DocumentRecord) {
+        if model.removingDeletes(record) {
+            copyToRemove = record
+        } else {
+            model.remove(record)
+        }
     }
 
     private var backupSection: some View {
@@ -175,7 +233,7 @@ struct LibraryView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(backup.displayName)
-                        Text("Original kept \(backup.createdAt.formatted(.relative(presentation: .named)))")
+                        Text("\(backup.holdsEdits == true ? "Your version" : "Original") kept \(backup.createdAt.formatted(.relative(presentation: .named)))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -193,7 +251,7 @@ struct LibraryView: View {
         } header: {
             Text("Backups")
         } footer: {
-            Text("Inkfold keeps the original of each PDF until your changes are saved back. These were left after the app closed unexpectedly or a save failed.")
+            Text("Inkfold keeps the original of each PDF until your changes are saved back. These were left after the app closed unexpectedly or a save failed. A name ending in (my edits) is your own version, with your notes in it.")
         }
     }
 
@@ -229,11 +287,12 @@ struct LibraryView: View {
             .tint(.orange)
         }
         .swipeActions(edge: .trailing) {
-            Button(role: .destructive) {
-                model.remove(record)
+            Button(role: model.removingDeletes(record) ? nil : .destructive) {
+                askToRemove(record)
             } label: {
                 Label("Remove from list", systemImage: "minus.circle")
             }
+            .tint(.red)
         }
         .contextMenu {
             if supportsMultipleWindows {
@@ -249,7 +308,7 @@ struct LibraryView: View {
                 Label(record.isPinned ? "Unpin" : "Pin", systemImage: record.isPinned ? "pin.slash" : "pin")
             }
             Button(role: .destructive) {
-                model.remove(record)
+                askToRemove(record)
             } label: {
                 Label("Remove from list", systemImage: "minus.circle")
             }
