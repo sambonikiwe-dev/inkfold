@@ -15,6 +15,7 @@ public struct WrittenWords {
     private static let usualGap = 0.8
     private static let cautiousGap = 0.9
     private var words: [[InkPiece]] = []
+    private var shown: [Int: [InkPiece]] = [:]
     private var recent: [InkPiece] = []
     private var gaps: [Double] = []
     private var count = 0
@@ -24,6 +25,7 @@ public struct WrittenWords {
     /// Forgets the words but not how wide this hand's gaps are.
     public mutating func startOver() {
         words = []
+        shown = [:]
         recent = []
         count = 0
     }
@@ -35,28 +37,44 @@ public struct WrittenWords {
         recent = recent.suffix(24) + [piece]
         let size = InkPiece.letterSize(of: recent)
         piece.samples = InkMath.resample(points, step: max(size / 10, 0.2))
-        guard let last = words.last else { return start(with: piece, continuesLine: false) }
+        guard let ink = words.last else { return start(with: piece, continuesLine: false) }
         guard size > 0 else { return join(piece) }
 
+        let last = shown[words.count - 1] ?? ink
         let limit = gapLimit(for: size)
         let gap = Self.distance(from: piece, to: last, within: 5 * size)
+        let isPastInk = piece.bounds.minX > (ink.map(\.bounds.maxX).max() ?? 0)
+        let written = shown[words.count - 1] == nil || !isPastInk ? gap : Self.distance(from: piece, to: ink, within: 5 * size)
         let drop = Double(piece.centre.y) - (last.map { Double($0.centre.y) }.max() ?? 0)
         let isOnLine = drop < 1.4 * size
-        if isOnLine, gap < 3 * size {
-            gaps = gaps.suffix(39) + [gap / size]
+        if isOnLine, written < 3 * size {
+            gaps = gaps.suffix(39) + [written / size]
         }
         if isOnLine, gap < limit { return join(piece) }
         if let word = markedWord(by: piece, size: size, limit: limit) {
-            words[word].append(piece)
+            add(piece, to: word)
             return .marks(word)
         }
         let isAhead = piece.centre.x > (last.map(\.centre.x).min() ?? 0)
-        return start(with: piece, continuesLine: isOnLine && isAhead && gap < 5 * size)
+        return start(with: piece, continuesLine: isOnLine && isAhead && min(gap, written) < 5 * size)
+    }
+
+    /// Notes how a word looks on the page now, because that is what the pen goes by
+    /// from here on.
+    public mutating func show(_ word: Int, as strokes: [[CGPoint]]) {
+        guard words.indices.contains(word) else { return }
+        let step = max(InkPiece.letterSize(of: recent) / 10, 0.2)
+        shown[word] = strokes.filter { !$0.isEmpty }.map { points in
+            let piece = InkPiece(index: -1, points: points)
+            piece.samples = InkMath.resample(points, step: step)
+            return piece
+        }
     }
 
     /// Takes the stroke just added out of its word, to start one of its own.
     public mutating func startWordWithLastStroke() {
         guard let word = words.indices.last(where: { words[$0].last?.index == count - 1 }) else { return }
+        shown[word]?.removeAll { $0.index == count - 1 }
         words.append([words[word].removeLast()])
     }
 
@@ -66,8 +84,13 @@ public struct WrittenWords {
     }
 
     private mutating func join(_ piece: InkPiece) -> Place {
-        words[words.count - 1].append(piece)
+        add(piece, to: words.count - 1)
         return .joinsLast
+    }
+
+    private mutating func add(_ piece: InkPiece, to word: Int) {
+        words[word].append(piece)
+        shown[word]?.append(piece)
     }
 
     private static func distance(from piece: InkPiece, to word: [InkPiece], within limit: Double) -> Double {
@@ -98,13 +121,13 @@ public struct WrittenWords {
         guard isBar || piece.reach < 0.45 * size else { return nil }
         var nearest = (word: -1, distance: limit)
         for word in words.indices.dropLast().suffix(5) {
-            let distance = Self.distance(from: piece, to: words[word], within: limit)
+            let distance = Self.distance(from: piece, to: shown[word] ?? words[word], within: limit)
             if distance < nearest.distance {
                 nearest = (word, distance)
             }
         }
         guard nearest.word >= 0 else { return nil }
-        let area = InkSpan(words[nearest.word].flatMap(\.points))
+        let area = InkSpan((shown[nearest.word] ?? words[nearest.word]).flatMap(\.points))
         let isWithin = mark.minX > area.minX - 0.3 * size && mark.maxX < area.maxX + 0.3 * size && mark.midY < area.maxY
         return isWithin ? nearest.word : nil
     }

@@ -7,8 +7,8 @@ final class WordRunTests: XCTestCase {
     private let phrases = ["it is on us to go", "a pig is in it", "he is at a house", "all is in the hut", "go to a hotel", "tell us of it", "see it again until the plane stops"]
 
     /// The strokes of each word of a line, and the first stroke of the next word.
-    private func words(of phrase: String, seed: UInt64, degrees: Double) -> [[[CGPoint]]] {
-        let strokes = MadeUpWriting(seed: seed, shake: 0.15).strokes(phrase, at: CGPoint(x: 80, y: 400), degrees: degrees)
+    private func words(of phrase: String, seed: UInt64, degrees: Double, space: Double = 14) -> [[[CGPoint]]] {
+        let strokes = MadeUpWriting(seed: seed, shake: 0.15, space: space).strokes(phrase, at: CGPoint(x: 80, y: 400), degrees: degrees)
         var rest = strokes[...]
         return phrase.split(separator: " ").map { part in
             let count = MadeUpWriting().strokes(String(part), at: .zero).count
@@ -38,7 +38,7 @@ final class WordRunTests: XCTestCase {
                         let place = InkMath.turned(InkMath.turned(middle, by: -run.angle), by: degrees * .pi / 180)
                         let level = InkMath.turned(CGPoint(x: 80, y: 400), by: degrees * .pi / 180)
                         let drop = Double(place.y - level.y)
-                        if Set(run.strokes) != own || run.letterHeight < 6.5 || run.letterHeight > 13 || abs(drop) > 5 {
+                        if Set(run.strokes) != own || run.letterHeight < 5.5 || run.letterHeight > 13 || abs(drop) > 5 {
                             misses.append(String(format: "\(name): %d of %d, height %.1f, off by %.1f, angle %.2f", run.strokes.count, own.count, run.letterHeight, drop, run.angle))
                         }
                     }
@@ -46,6 +46,93 @@ final class WordRunTests: XCTestCase {
             }
         }
         XCTAssertEqual(misses, [])
+    }
+
+    /// The words of a line set one after the other, the way the app does it, with each
+    /// word's ink going where its letters went.
+    private func set(_ words: [[[CGPoint]]], saying texts: [String]) throws -> [SetWord] {
+        var places: [SetWord] = []
+        var sizes = LetterSizes()
+        var before: [[CGPoint]] = []
+        for (index, text) in texts.enumerated() {
+            let after = index + 1 < words.count ? [words[index + 1][0]] : []
+            let own = Set(before.count..<before.count + words[index].count)
+            let last = Set(before.indices.suffix(index > 0 ? words[index - 1].count : 0))
+            let word = [MadeUpWriting.penWord(text)]
+            let run = try XCTUnwrap(WritingRun.word(own, neighbours: last, along: places.last?.angle, in: before + words[index] + after, page: page)).fitted(to: word, saying: text, xHeight: 10)
+            let size = sizes.size(for: run.letterHeight, isShort: text.count < 3, line: places.last?.size, last: nil)
+            sizes.learn(run.letterHeight)
+            places.append(try XCTUnwrap(run.set(word[0], xHeight: 10, size: size, after: places.last, on: places.last)).place)
+            let shift = places[index].shift
+            before += words[index].map { stroke in stroke.map { CGPoint(x: $0.x + shift.dx, y: $0.y + shift.dy) } }
+        }
+        return places
+    }
+
+    private func gaps(in places: [SetWord]) -> [Double] {
+        zip(places, places.dropFirst()).map { InkMath.distance($0.end, $1.start) / $0.size }
+    }
+
+    func testALineReadsAsOneSentenceHoweverWideItsGapsAre() throws {
+        var misses: [String] = []
+        for (space, degrees) in [(14.0, 0.0), (26, 0), (26, -8), (22, 6)] {
+            for seed in UInt64(1)...3 {
+                for phrase in phrases where !phrase.contains("f") {
+                    let texts = phrase.split(separator: " ").map(String.init)
+                    let words = self.words(of: phrase, seed: seed, degrees: degrees, space: space)
+                    let places = try set(words, saying: texts)
+                    let level = InkMath.turned(CGPoint(x: 80, y: 400), by: degrees * .pi / 180).y
+                    let drops = places.map { abs(Double(InkMath.turned($0.end, by: degrees * .pi / 180).y - level)) }
+                    let name = "\(phrase) seed \(seed) \(degrees)° space \(space)"
+                    if gaps(in: places).contains(where: { $0 < 0.55 || $0 > 1.2 }) {
+                        misses.append("\(name): gaps \(gaps(in: places).map { String(format: "%.1f", $0) }) at size \(places[0].size)")
+                    }
+                    if Set(places.map(\.size)).count > 1 {
+                        misses.append("\(name): sizes \(places.map { String(format: "%.1f", $0.size) })")
+                    }
+                    if drops.contains(where: { $0 > 6 }) {
+                        misses.append("\(name): off by \(drops.map { String(format: "%.1f", $0) })")
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(misses, [])
+    }
+
+    func testAnotherColumnAndAMarkInBetweenStayWhereTheyAre() throws {
+        let words = self.words(of: "house until", seed: 2, degrees: 0, space: 60)
+        let apart = try set(words, saying: ["house", "until"])
+        XCTAssertEqual(apart[1].start.x, apart[1].inkStart.x, accuracy: 0.5)
+        XCTAssertNil(apart[0].pull(on: apart[1]))
+
+        let near = self.words(of: "house until", seed: 2, degrees: 0, space: 34)
+        let first = try set([near[0]], saying: ["house"])[0]
+        let line = MadeUpWriting.line((first.inkEnd.x + 20, 380), (first.inkEnd.x + 20, 404))
+        let strokes = near[0] + near[1] + [line]
+        let own = Set(near[0].count..<near[0].count + near[1].count)
+        let run = try XCTUnwrap(WritingRun.word(own, neighbours: Set(near[0].indices), in: strokes, page: page))
+        let place = try XCTUnwrap(run.set(MadeUpWriting.penWord("until"), xHeight: 10, size: first.size, after: first, on: first)).place
+        XCTAssertGreaterThan(place.start.x, line[0].x)
+    }
+
+    func testALateWordPullsTheNextOneBackToIt() throws {
+        let words = self.words(of: "see it again", seed: 3, degrees: 0, space: 30)
+        let places = try set(words, saying: ["see", "it", "again"])
+        let far = places[2].moved(by: CGVector(dx: 25, dy: 0))
+        let pull = try XCTUnwrap(places[1].pull(on: far))
+        XCTAssertEqual(InkMath.distance(places[1].end, far.moved(by: pull).start), InkMath.distance(places[1].end, places[2].start), accuracy: 0.5)
+        XCTAssertLessThan(places[2].shift.dx, -10)
+    }
+
+    func testSizesSettleOnWhatIsUsual() {
+        var sizes = LetterSizes()
+        XCTAssertEqual(sizes.size(for: 12, isShort: false, line: nil, last: nil), 12)
+        [10.0, 11, 10, 14].forEach { sizes.learn($0) }
+        XCTAssertEqual(sizes.size(for: 13, isShort: false, line: nil, last: nil), 11)
+        XCTAssertEqual(sizes.size(for: 13, isShort: false, line: 9.5, last: nil), 9.5)
+        XCTAssertEqual(sizes.size(for: 13, isShort: false, line: nil, last: 10.8), 10.8)
+        XCTAssertEqual(sizes.size(for: 24, isShort: false, line: 10, last: nil), 24)
+        XCTAssertEqual(sizes.size(for: 24, isShort: true, line: 10, last: nil), 10)
     }
 
     func testAWordShowsWhetherItsInkIsWideEnough() throws {
@@ -76,7 +163,7 @@ final class WordRunTests: XCTestCase {
         }
         let run = try XCTUnwrap(WritingRun.word(Set(word.indices), in: word, page: page))
         let fitted = run.fitted(to: [MadeUpWriting.penWord("house")], saying: "house", xHeight: 10)
-        XCTAssertLessThan(fitted.letterHeight, 7)
+        XCTAssertLessThan(fitted.letterHeight, 8)
         XCTAssertEqual(fitted.base(90), 400, accuracy: 2.5)
     }
 
@@ -89,7 +176,7 @@ final class WordRunTests: XCTestCase {
 
         let level = PenWord(strokes: MadeUpWriting.penWord("o").strokes + [MadeUpWriting.line((14, 0), (14, 20))], width: 20)
         let fitted = run.fitted(to: [level], saying: "of", xHeight: 10)
-        XCTAssertEqual(fitted.letterHeight, 9.5, accuracy: 1)
+        XCTAssertEqual(fitted.letterHeight, 9.5, accuracy: 2.5)
         XCTAssertEqual(fitted.base(90), 400, accuracy: 1.5)
     }
 

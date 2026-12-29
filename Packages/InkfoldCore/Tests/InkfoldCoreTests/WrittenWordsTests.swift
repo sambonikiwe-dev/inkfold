@@ -50,6 +50,25 @@ final class WrittenWordsTests: XCTestCase {
         XCTAssertEqual(words.add(dot), .marks(0))
     }
 
+    func testThePenGoesByWhatTheLastWordLooksLikeNow() {
+        let hand = MadeUpWriting(space: 26)
+        let line = hand.strokes("up us at", at: CGPoint(x: 80, y: 300))
+        let first = Array(line.prefix(hand.strokes("up", at: .zero).count + hand.strokes("us", at: .zero).count))
+        let shown = Array(first.suffix(2)).map { stroke in stroke.map { CGPoint(x: $0.x - 20, y: $0.y) } }
+        let end = InkSpan(shown.flatMap { $0 }).maxX
+
+        var beside = WrittenWords()
+        XCTAssertEqual(starts(in: places(of: first, in: &beside)), 2)
+        beside.show(1, as: shown)
+        let next = hand.strokes("at", at: CGPoint(x: end + 13, y: 300))
+        XCTAssertEqual(places(of: next, in: &beside).first, .startsWord(continuesLine: true))
+
+        var further = WrittenWords()
+        _ = places(of: first, in: &further)
+        further.show(1, as: shown.map { stroke in stroke.map { CGPoint(x: $0.x - 25, y: $0.y) } })
+        XCTAssertEqual(places(of: Array(line.dropFirst(first.count)), in: &further).first, .startsWord(continuesLine: true))
+    }
+
     func testTheGapsLearntSurviveStartingOver() {
         var words = WrittenWords()
         let line = MadeUpWriting(seed: 4, shake: 0.15).strokes(text, at: CGPoint(x: 80, y: 300))
