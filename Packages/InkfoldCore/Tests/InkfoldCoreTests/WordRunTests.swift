@@ -157,6 +157,90 @@ final class WordRunTests: XCTestCase {
         XCTAssertNil(first.pull(on: apart, printed: label.printed))
     }
 
+    func testAWordDoesNotShiftUpOntoPrintOrInk() throws {
+        let words = [MadeUpWriting(seed: 2, shake: 0.15).strokes("see", at: CGPoint(x: 60, y: 60)),
+                     MadeUpWriting(seed: 3, shake: 0.15).strokes("nose", at: CGPoint(x: 112, y: 68))]
+        let strokes = words[0] + words[1]
+        let first = try set([words[0]], saying: ["see"])[0]
+        let ink = InkSpan(words[1].flatMap { $0 })
+        let middle = (ink.minX + ink.maxX) / 2
+        let place = { (page: MadeUpPage, marks: [[CGPoint]]) throws -> SetWord in
+            let own = Set(words[0].count..<strokes.count)
+            let run = try XCTUnwrap(WritingRun.word(own, before: Set(words[0].indices), around: marks, in: strokes, page: self.page, printed: page.printed))
+            return run.kept(size: first.size, after: first, on: first)
+        }
+        let rise = { (word: SetWord) in Double(word.inkStart.y - word.start.y) }
+        XCTAssertEqual(rise(try place(MadeUpPage(), [])), 6, accuracy: 2.5, "It joins the line when nothing is there")
+        var form = MadeUpPage()
+        form.label(at: middle - 8)
+        XCTAssertEqual(rise(try place(form, [])), 0, accuracy: 0.5, "It moved up onto print")
+        let above = 66 - 0.9 * first.size
+        let line = MadeUpWriting.line((middle - 6, above), (middle + 6, above))
+        XCTAssertEqual(rise(try place(MadeUpPage(), [line])), 0, accuracy: 0.5, "It moved up onto ink")
+    }
+
+    func testAWiderFontDoesNotGrowOverPrint() throws {
+        let strokes = MadeUpWriting(seed: 3, shake: 0.15).strokes("again", at: CGPoint(x: 100, y: 60))
+        let ink = InkSpan(strokes.flatMap { $0 })
+        let word = MadeUpWriting.penWord("again")
+        let size = 1.35 * (ink.maxX - ink.minX) / word.width * 10
+        let end = { (page: MadeUpPage) throws -> Double in
+            let run = try XCTUnwrap(WritingRun.word(Set(strokes.indices), in: strokes, page: self.page, printed: page.printed))
+            return Double(try XCTUnwrap(run.set(word, xHeight: 10, size: size, after: nil, on: nil)).place.end.x)
+        }
+        XCTAssertGreaterThan(try end(MadeUpPage()), ink.maxX + 5)
+        var form = MadeUpPage()
+        form.border(at: ink.maxX + 3)
+        XCTAssertLessThan(try end(form), ink.maxX + 1)
+    }
+
+    func testAWordPushedRightKeepsOffPrintAndInk() throws {
+        let pushed = try pushedWord()
+        let place = { (page: MadeUpPage, marks: [[CGPoint]]) throws -> SetWord in
+            try pushed.run(page, marks).kept(size: pushed.first.size, after: pushed.first, on: pushed.first)
+        }
+        XCTAssertGreaterThan(try place(MadeUpPage(), []).shift.dx, 2, "It makes room when nothing is there")
+        for distance in [0.5, 2] {
+            var form = MadeUpPage()
+            form.border(at: pushed.end + distance)
+            XCTAssertEqual(try place(form, []).shift.dx, 0, accuracy: 0.1, "It was pushed over print \(distance) away")
+        }
+        for distance in [-0.5, 2] {
+            let line = MadeUpWriting.line((pushed.end + distance, 50), (pushed.end + distance, 62))
+            XCTAssertEqual(try place(MadeUpPage(), [line]).shift.dx, 0, accuracy: 0.1, "It was pushed over ink \(distance) away")
+        }
+    }
+
+    func testAFontWordPushedRightKeepsOffPrintAndInk() throws {
+        let pushed = try pushedWord()
+        let place = { (page: MadeUpPage, marks: [[CGPoint]]) throws -> SetWord? in
+            try pushed.run(page, marks).set(MadeUpWriting.penWord("again"), xHeight: 10, size: 1.25 * pushed.first.size, after: pushed.first, on: pushed.first)?.place
+        }
+        let free = try XCTUnwrap(try place(MadeUpPage(), []))
+        XCTAssertGreaterThan(free.start.x, free.inkStart.x + 2)
+        let stop = pushed.end + 1
+        XCTAssertGreaterThan(Double(free.end.x), stop + 1)
+        var form = MadeUpPage()
+        form.border(at: stop)
+        XCTAssertLessThan(Double(try place(form, [])?.end.x ?? 0), stop + 0.5, "It was pushed over print")
+        let line = MadeUpWriting.line((stop, 50), (stop, 62))
+        XCTAssertLessThan(Double(try place(MadeUpPage(), [line])?.end.x ?? 0), stop + 0.5, "It was pushed over ink")
+    }
+
+    /// A word written so close after another that the font makes the first one reach it.
+    private func pushedWord() throws -> (first: SetWord, end: Double, run: (MadeUpPage, [[CGPoint]]) throws -> WritingRun) {
+        let words = [MadeUpWriting(seed: 2, shake: 0.15).strokes("see", at: CGPoint(x: 60, y: 60)),
+                     MadeUpWriting(seed: 3, shake: 0.15).strokes("again", at: CGPoint(x: 112, y: 60))]
+        let ink = InkSpan(words[1].flatMap { $0 })
+        let near = try set([words[0]], saying: ["see"])[0]
+        let first = near.moved(by: CGVector(dx: ink.minX - 0.2 * near.size - Double(near.end.x), dy: 0))
+        let strokes = words[0] + words[1]
+        let own = Set(words[0].count..<strokes.count)
+        return (first, ink.maxX, { page, marks in
+            try XCTUnwrap(WritingRun.word(own, before: Set(words[0].indices), around: marks, in: strokes, page: self.page, printed: page.printed))
+        })
+    }
+
     func testAWordKeepsOffTheEndOfAnUnderline() throws {
         let words = self.words(of: "house until", seed: 2, degrees: 0, space: 30)
         let first = try set([words[0]], saying: ["house"])[0]

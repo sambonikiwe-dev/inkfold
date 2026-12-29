@@ -107,6 +107,18 @@ extension WritingRun {
         var lineStart: CGPoint?
         var count = 1
 
+        var isPushed: Bool { start > inkStop - written + 0.1 }
+
+        /// The room its ink took where it was written.
+        func inkBox(size: Double) -> Box {
+            let level = Double(InkMath.turned(inkStart, by: angle).y + InkMath.turned(inkEnd, by: angle).y) / 2
+            return Box(start: inkStop - written, end: inkStop, level: level, size: size, angle: angle)
+        }
+
+        func box(width: Double, size: Double) -> Box {
+            Box(start: start, end: start + width, level: level, size: size, angle: angle)
+        }
+
         func word(width: Double, size: Double) -> SetWord {
             SetWord(start: onPage(0), end: onPage(width), inkStart: inkStart, inkEnd: inkEnd, angle: angle, size: size, lineStart: lineStart ?? inkStart, count: count)
         }
@@ -129,16 +141,18 @@ extension WritingRun {
         let isOverPrint = stop > spot.inkStop + 0.15 * size
             && printed?.hasPrint(from: spot.inkStop, to: stop, base: spot.level, size: size, angle: spot.angle) == true
         let stretch = isOverPrint ? min(wanted, (spot.inkStop - spot.start) / text) : wanted
-        guard stretch >= 0.7 else { return nil }
+        guard stretch >= 0.7, !isPushedOver(spot, width: text * stretch, size: size) else { return nil }
         let strokes = word.strokes.map { stroke in
             stroke.map { spot.onPage(Double($0.x) * scale * stretch, -Double($0.y) * scale) }
         }
         return (strokes, spot.word(width: text * stretch, size: size))
     }
 
-    /// Where a word that keeps its own ink goes, so that it closes up as well.
+    /// Where a word that keeps its own ink goes, so that it closes up as well. It stays
+    /// where it was written if the word before would push it over print or ink.
     public func kept(size: Double, after previous: SetWord?, on line: SetWord?) -> SetWord {
-        let spot = self.spot(size: size, after: previous, on: line)
+        let near = self.spot(size: size, after: previous, on: line)
+        let spot = isPushedOver(near, width: near.written, size: size) ? self.spot(size: size, after: nil, on: nil) : near
         return spot.word(width: spot.written, size: size)
     }
 
@@ -176,10 +190,7 @@ extension WritingRun {
                 }
             }
         }
-        let was = Box(start: begins, end: begins + written, level: Double(first.y + last.y) / 2, size: size, angle: shared)
-        let new = Box(start: place, end: place + written, level: level, size: size, angle: shared)
-        guard place > begins || !covers(new, butNot: was) else { return own }
-        return Spot(
+        let spot = Spot(
             angle: shared,
             start: place,
             level: level,
@@ -191,6 +202,7 @@ extension WritingRun {
             lineStart: isAfter ? line.lineStart : inkStart,
             count: line.count + 1
         )
+        return spot.isPushed || !covers(spot.box(width: written, size: size), butNot: spot.inkBox(size: size)) ? spot : own
     }
 
     /// Whether ink can stop this word on its way back. An underline of the word before
@@ -218,6 +230,17 @@ extension WritingRun {
         }
         if hasPrint(new), !hasPrint(was) { return true }
         return obstacles.contains { isUnder(new, $0) && !isUnder(was, $0) }
+    }
+
+    /// Whether the word before pushes this one right, over print or ink. What stands at
+    /// its end counts too, even if the word already touched it.
+    private func isPushedOver(_ spot: Spot, width: Double, size: Double) -> Bool {
+        guard spot.isPushed else { return false }
+        let new = spot.box(width: width, size: size)
+        let was = spot.inkBox(size: size)
+        return covers(new, butNot: was)
+            || printed?.hasPrint(from: was.end, to: new.end, base: new.level, size: size, angle: new.angle) == true
+            || obstacles.contains { $0.start > end - 0.2 * size && isUnder(new, $0) }
     }
 
     private func isUnder(_ box: Box, _ other: Extent) -> Bool {
