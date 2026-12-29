@@ -30,9 +30,15 @@ final class WordByWordTests: XCTestCase {
 
     /// A page to write on in the pen font, word by word, that reads `words` without
     /// Vision. The pen only counts as resting after a long time.
-    private func open(reading words: [Written] = [], after delay: TimeInterval = 0, unclear: @escaping () -> Set<String> = { [] }) throws -> (DocumentSession, PDFPage) {
+    private func open(reading words: [Written] = [], after delay: TimeInterval = 0, printing: ((CGContext) -> Void)? = nil, unclear: @escaping () -> Set<String> = { [] }) throws -> (DocumentSession, PDFPage) {
         let url = folder.appendingPathComponent("Notes.pdf")
-        try TestPDFs.data(pages: 1).write(to: url)
+        let data = printing.map { draw in
+            UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: TestPDFs.letter)).pdfData { context in
+                context.beginPage()
+                draw(context.cgContext)
+            }
+        }
+        try (data ?? TestPDFs.data(pages: 1)).write(to: url)
         let file = DocumentFile(url: url)
         let session = try DocumentSession(file: file, data: file.read(), recordID: UUID(), startPage: 0)
         session.tool = .pen
@@ -394,6 +400,103 @@ final class WordByWordTests: XCTestCase {
         XCTAssertFalse(bounds.contains { $0.minX < middle && $0.maxX > middle })
         let next = try XCTUnwrap(bounds.map(\.minX).filter { $0 > middle }.min())
         XCTAssertLessThan(next, middle + 11, "It stayed where it was written")
+    }
+
+    func testAHighlightAddedWhileAWordIsReadKeepsItInPlace() throws {
+        let words = try write("people work better", space: 2.6)
+        let middle = (PKDrawing(strokes: words[0].strokes).bounds.maxX + PKDrawing(strokes: words[1].strokes).bounds.minX) / 2
+        let (session, page) = try open(reading: words, after: 0.8)
+        session.autoTidy.words.rest = 0.2
+        draw(words.flatMap(\.strokes), on: page, in: session)
+        XCTAssertTrue(wait { isGone(words[0], from: page, in: session) })
+        XCTAssertTrue(has(words[1], on: page, in: session))
+        let line = PKStroke(ink: PKInk(.marker, color: .yellow), path: stroke((0...10).map { CGPoint(x: middle, y: 288 + CGFloat($0)) }).path)
+        session.inkDidChange(on: page, drawing: PKDrawing(strokes: session.ink.lift(page).strokes + [line]))
+        XCTAssertTrue(wait { words.allSatisfy { isGone($0, from: page, in: session) } })
+        let bounds = session.ink.lift(page).strokes.filter { $0.ink.inkType != .marker }.map(\.renderBounds)
+        XCTAssertFalse(bounds.contains { $0.minX < middle && $0.maxX > middle })
+        XCTAssertLessThan(try XCTUnwrap(bounds.map(\.minX).filter { $0 > middle }.min()), middle + 11)
+    }
+
+    /// Where the second of two words written far apart starts, and where it was written.
+    private func secondWord(over printing: @escaping (CGContext, CGFloat) -> Void) throws -> (set: CGFloat, written: CGFloat) {
+        let words = try write("people work", space: 2.6)
+        let written = PKDrawing(strokes: words[1].strokes).bounds.minX
+        let middle = (PKDrawing(strokes: words[0].strokes).bounds.maxX + written) / 2
+        let (session, page) = try open(reading: words, printing: { printing($0, middle) })
+        session.autoTidy.words.rest = 0.2
+        draw(words.flatMap(\.strokes), on: page, in: session)
+        XCTAssertTrue(wait { words.allSatisfy { isGone($0, from: page, in: session) } })
+        var reached = CGFloat.infinity
+        for bounds in session.ink.lift(page).strokes.map(\.renderBounds).sorted(by: { $0.minX < $1.minX }) {
+            if bounds.minX > reached + 3 { return (bounds.minX, written) }
+            reached = max(reached.isInfinite ? 0 : reached, bounds.maxX)
+        }
+        throw CocoaError(.featureUnsupported)
+    }
+
+    private func rule(_ context: CGContext, every spacing: CGFloat = 24) {
+        context.setStrokeColor(UIColor(white: 0.6, alpha: 1).cgColor)
+        context.setLineWidth(0.5)
+        for y in stride(from: 12, to: 792, by: spacing) {
+            context.strokeLineSegments(between: [CGPoint(x: 40, y: y), CGPoint(x: 580, y: y)])
+        }
+    }
+
+    private func scan(_ context: CGContext, printing: (CGContext) -> Void) {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.5
+        let picture = UIGraphicsImageRenderer(size: TestPDFs.letter, format: format).image { image in
+            UIColor(white: 0.86, alpha: 1).setFill()
+            image.fill(CGRect(origin: .zero, size: TestPDFs.letter))
+            printing(image.cgContext)
+            var random: UInt64 = 5
+            for _ in 0..<60_000 {
+                random = random &* 6364136223846793005 &+ 1442695040888963407
+                UIColor(white: CGFloat(random >> 60) / 16, alpha: 0.15).setFill()
+                image.fill(CGRect(x: Double((random >> 20) % 6120) / 10, y: Double((random >> 40) % 7920) / 10, width: 0.7, height: 0.7))
+            }
+        }
+        UIGraphicsPushContext(context)
+        picture.draw(in: CGRect(origin: .zero, size: TestPDFs.letter))
+        UIGraphicsPopContext()
+    }
+
+    func testWordsCloseUpOnRuledAndScannedPages() throws {
+        for (name, isScan) in [("ruled", false), ("scan", true)] {
+            let found = try secondWord { context, _ in
+                if isScan {
+                    self.scan(context) { self.rule($0) }
+                } else {
+                    self.rule(context)
+                }
+            }
+            XCTAssertLessThan(found.set, found.written - 10, name)
+        }
+    }
+
+    func testWordsDoNotSlideOverPrint() throws {
+        let label = { (context: CGContext, middle: CGFloat) in
+            UIGraphicsPushContext(context)
+            ("No:" as NSString).draw(at: CGPoint(x: middle - 7, y: 290), withAttributes: [.font: UIFont.systemFont(ofSize: 9)])
+            UIGraphicsPopContext()
+        }
+        let border = { (context: CGContext, middle: CGFloat) in
+            context.setStrokeColor(UIColor.black.cgColor)
+            context.setLineWidth(0.5)
+            context.stroke(CGRect(x: 60, y: 280, width: middle - 60, height: 30))
+            context.stroke(CGRect(x: middle, y: 280, width: 200, height: 30))
+        }
+        let prints: [(String, (CGContext, CGFloat) -> Void)] = [
+            ("label", label),
+            ("border", border),
+            ("label on ruled paper", { self.rule($0); label($0, $1) }),
+            ("scanned border", { context, middle in self.scan(context) { self.rule($0); border($0, middle) } })
+        ]
+        for (name, printing) in prints {
+            let found = try secondWord(over: printing)
+            XCTAssertEqual(found.set, found.written, accuracy: 4, name)
+        }
     }
 
     func testWritingGoesOnBesideAWordThatClosedUp() throws {

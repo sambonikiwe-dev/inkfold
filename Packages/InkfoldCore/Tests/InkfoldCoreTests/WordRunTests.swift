@@ -122,6 +122,58 @@ final class WordRunTests: XCTestCase {
 
         let marked = try XCTUnwrap(WritingRun.word(own, before: Set(near[0].indices), around: [line], in: near[0] + near[1], page: page))
         XCTAssertGreaterThan(marked.kept(size: first.size, after: first, on: first).start.x, line[0].x, "It slid over a highlight")
+
+        let highlight = MadeUpWriting.line((ink.minX + 4, 394), (ink.maxX + 3, 394))
+        let lit = try XCTUnwrap(WritingRun.word(own, before: Set(near[0].indices), around: [highlight], in: near[0] + near[1], page: page))
+        let under = lit.kept(size: first.size, after: first, on: first)
+        XCTAssertEqual(under.start.x, under.inkStart.x, accuracy: 0.5, "A word left its highlight")
+    }
+
+    func testAWordStaysWhenThereIsPrintInTheGap() throws {
+        let words = [[MadeUpWriting(seed: 2, shake: 0.15).strokes("see", at: CGPoint(x: 60, y: 60))],
+                     [MadeUpWriting(seed: 3, shake: 0.15).strokes("again", at: CGPoint(x: 140, y: 60))]].map { $0[0] }
+        let strokes = words[0] + words[1]
+        let first = try set([words[0]], saying: ["see"])[0]
+        let middle = Double(first.inkEnd.x + words[1][0][0].x) / 2
+        let next = { (page: MadeUpPage) throws -> SetWord in
+            let own = Set(words[0].count..<strokes.count)
+            let run = try XCTUnwrap(WritingRun.word(own, before: Set(words[0].indices), in: strokes, page: self.page, printed: page.printed))
+            return run.kept(size: first.size, after: first, on: first)
+        }
+        var paper = MadeUpPage()
+        paper.rule(every: 20)
+        let closed = try next(paper)
+        XCTAssertLessThan(closed.shift.dx, -5)
+        let apart = closed.moved(by: CGVector(dx: -closed.shift.dx, dy: -closed.shift.dy))
+        XCTAssertNotNil(first.pull(on: apart, printed: paper.printed))
+
+        var form = paper
+        form.border(at: middle)
+        XCTAssertEqual(try next(form).shift.dx, 0, accuracy: 0.5)
+        XCTAssertNil(first.pull(on: apart, printed: form.printed))
+        var label = paper
+        label.label(at: middle - 8)
+        XCTAssertEqual(try next(label).shift.dx, 0, accuracy: 0.5)
+        XCTAssertNil(first.pull(on: apart, printed: label.printed))
+    }
+
+    func testAWordKeepsOffTheEndOfAnUnderline() throws {
+        let words = self.words(of: "house until", seed: 2, degrees: 0, space: 30)
+        let first = try set([words[0]], saying: ["house"])[0]
+        let end = Double(first.end.x) + 9
+        let own = Set(words[0].count..<words[0].count + words[1].count)
+        let place = { (line: [CGPoint]) throws -> SetWord in
+            let run = try XCTUnwrap(WritingRun.word(own, before: Set(words[0].indices), in: words[0] + words[1] + [line], page: self.page))
+            return run.kept(size: first.size, after: first, on: first)
+        }
+        let underline = MadeUpWriting.line((90, 402), (end, 402))
+        XCTAssertGreaterThan(try place(underline).start.x, CGFloat(end))
+        let ruled = MadeUpWriting.line((60, 402), (400, 402))
+        XCTAssertLessThan(try place(ruled).start.x, CGFloat(end), "A line under both words kept them apart")
+
+        let far = try place(ruled).moved(by: CGVector(dx: 20, dy: 0))
+        let pull = try XCTUnwrap(first.pull(on: far, around: [underline]))
+        XCTAssertGreaterThan(far.moved(by: pull).start.x, CGFloat(end))
     }
 
     func testALateWordPullsTheNextOneBackToIt() throws {

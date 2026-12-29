@@ -29,9 +29,9 @@ public struct SetWord: Equatable {
     }
 
     /// The move that brings the next word on the line back up to this one, or nil if it
-    /// can stay. It never goes right, stops at anything drawn in between, and stays if
-    /// something is drawn on it. `others` is the ink that isn't part of the line's words.
-    public func pull(on next: SetWord, around others: [[CGPoint]] = []) -> CGVector? {
+    /// can stay. It never goes right, stops at ink in between, and stays if there is ink
+    /// on it or print in between. `others` is the ink that isn't part of either word.
+    public func pull(on next: SetWord, around others: [[CGPoint]] = [], printed: PrintedPage? = nil) -> CGVector? {
         let turned = { (point: CGPoint) in InkMath.turned(point, by: angle) }
         let from = Double(turned(next.start).x)
         let shown = Double(turned(end).x)
@@ -43,17 +43,29 @@ public struct SetWord: Equatable {
         for other in others where !other.isEmpty {
             let ink = InkSpan(other.map(turned))
             guard ink.maxY > level - 1.2 * size, ink.minY < level + 0.5 * size,
-                  ink.maxX > shown, ink.minX < Double(turned(next.end).x) else { continue }
-            guard ink.maxX < from + 0.1 * size else { return nil }
+                  ink.maxX > shown + Self.tail * size, ink.minX < Double(turned(next.end).x) else { continue }
+            guard ink.maxX < from + 0.1 * size else {
+                if Self.isUnderline(from: ink.minY, to: ink.maxY, level: level, size: size) { continue }
+                return nil
+            }
             to = max(to, ink.maxX + 0.4 * size)
         }
         let step = to - from
+        if step < 0, printed?.hasPrint(from: shown, to: from, base: level, size: size, angle: angle) == true { return nil }
         return step < -0.02 * size ? CGVector(dx: step * cos(angle), dy: step * sin(angle)) : nil
     }
 
     /// `WrittenWords` decides which words make a sentence. This only catches a word that
     /// was moved away since.
     static let widestGap = 8.0
+
+    static func isUnderline(from top: Double, to bottom: Double, level: Double, size: Double) -> Bool {
+        top > level - 0.3 * size && bottom - top < 0.5 * size
+    }
+
+    /// How far ink of the word before may reach past where it ends, before it counts as
+    /// something in the way, like the end of an underline.
+    static let tail = 0.15
 
     /// The space to leave where a hand left `gap`.
     static func space(for gap: Double, size: Double) -> Double {
@@ -89,6 +101,7 @@ extension WritingRun {
         let level: Double
         let written: Double
         let room: Double
+        let inkStop: Double
         let inkStart: CGPoint
         let inkEnd: CGPoint
         var lineStart: CGPoint?
@@ -111,7 +124,11 @@ extension WritingRun {
         let scale = size / xHeight
         let text = word.width * scale
         guard xHeight > 0, text > 0.4 * spot.written, text < 2.2 * spot.written + size else { return nil }
-        let stretch = min(InkMath.clamp(spot.written / text, 0.85, 1.15), spot.room / text)
+        let wanted = min(InkMath.clamp(spot.written / text, 0.85, 1.15), spot.room / text)
+        let stop = spot.start + text * wanted
+        let isOverPrint = stop > spot.inkStop + 0.15 * size
+            && printed?.hasPrint(from: spot.inkStop, to: stop, base: spot.level, size: size, angle: spot.angle) == true
+        let stretch = isOverPrint ? min(wanted, (spot.inkStop - spot.start) / text) : wanted
         guard stretch >= 0.7 else { return nil }
         let strokes = word.strokes.map { stroke in
             stroke.map { spot.onPage(Double($0.x) * scale * stretch, -Double($0.y) * scale) }
@@ -128,7 +145,7 @@ extension WritingRun {
     private func spot(size: Double, after previous: SetWord?, on line: SetWord?) -> Spot {
         let inkStart = InkMath.turned(CGPoint(x: start, y: base(start)), by: -angle)
         let inkEnd = InkMath.turned(CGPoint(x: end, y: base(end)), by: -angle)
-        let own = Spot(angle: angle, start: start, level: (base(start) + base(end)) / 2, written: end - start, room: limit - start, inkStart: inkStart, inkEnd: inkEnd)
+        let own = Spot(angle: angle, start: start, level: (base(start) + base(end)) / 2, written: end - start, room: limit - start, inkStop: end, inkStart: inkStart, inkEnd: inkEnd)
         guard let line, abs(angle - line.angle) < 0.5 else { return own }
 
         let shared = slope(from: line, to: inkEnd, size: size)
@@ -141,28 +158,73 @@ extension WritingRun {
         guard abs(off) < 1.4 * size else { return own }
 
         let begins = Double(first.x)
+        let written = Double(last.x - first.x)
+        let level = expected + InkMath.clamp(0.35 * off, -0.2 * size, 0.2 * size)
         var place = begins
         if let previous {
             let shown = Double(turned(previous.end).x)
-            let written = begins - Double(turned(previous.inkEnd).x)
-            let gap = written >= 0 ? written : begins - shown
+            let between = begins - Double(turned(previous.inkEnd).x)
+            let gap = between >= 0 ? between : begins - shown
             if gap < SetWord.widestGap * size {
                 place = shown + SetWord.space(for: gap, size: size)
-                let inTheWay = obstacles.map { begins - (start - $0) }.filter { $0 > shown }.max()
+                let inTheWay = obstacles.filter { $0.start < start && isBeside($0) }
+                    .map { begins - (start - $0.end) }.filter { $0 > shown + SetWord.tail * size }.max()
                 place = max(place, min(inTheWay.map { $0 + 0.4 * size } ?? place, begins))
+                let isMarked = obstacles.contains { $0.stroke == Self.markIndex && isBeside($0) && $0.end > start && $0.start < end }
+                if place < begins, isMarked || printed?.hasPrint(from: shown, to: begins, base: level, size: size, angle: shared) == true {
+                    place = begins
+                }
             }
         }
+        let was = Box(start: begins, end: begins + written, level: Double(first.y + last.y) / 2, size: size, angle: shared)
+        let new = Box(start: place, end: place + written, level: level, size: size, angle: shared)
+        guard place > begins || !covers(new, butNot: was) else { return own }
         return Spot(
             angle: shared,
             start: place,
-            level: expected + InkMath.clamp(0.35 * off, -0.2 * size, 0.2 * size),
-            written: Double(last.x - first.x),
+            level: level,
+            written: written,
             room: limit - start + begins - place,
+            inkStop: begins + written,
             inkStart: inkStart,
             inkEnd: inkEnd,
             lineStart: isAfter ? line.lineStart : inkStart,
             count: line.count + 1
         )
+    }
+
+    /// Whether ink can stop this word on its way back. An underline of the word before
+    /// it counts, but not a line drawn under them both.
+    private func isBeside(_ other: Extent) -> Bool {
+        guard let top = extents.map(\.top).min(), let bottom = extents.map(\.bottom).max(), other.bottom > top else { return false }
+        if SetWord.isUnderline(from: other.top, to: other.bottom, level: base(start), size: letterHeight) {
+            return other.end < start && other.top < base(start) + 0.5 * letterHeight
+        }
+        return other.top < bottom
+    }
+
+    private struct Box {
+        let start: Double
+        let end: Double
+        let level: Double
+        let size: Double
+        let angle: Double
+    }
+
+    /// Whether a word would cover print or ink that it wasn't written over.
+    private func covers(_ new: Box, butNot was: Box) -> Bool {
+        let hasPrint = { (box: Box) in
+            printed?.hasPrint(from: box.start, to: box.end, base: box.level, size: box.size, angle: box.angle) == true
+        }
+        if hasPrint(new), !hasPrint(was) { return true }
+        return obstacles.contains { isUnder(new, $0) && !isUnder(was, $0) }
+    }
+
+    private func isUnder(_ box: Box, _ other: Extent) -> Bool {
+        let corners = [CGPoint(x: other.start, y: other.top), CGPoint(x: other.end, y: other.bottom)]
+            .map { InkMath.turned(InkMath.turned($0, by: -angle), by: box.angle) }
+        return Double(corners[1].x) > box.start + 0.1 * box.size && Double(corners[0].x) < box.end - 0.1 * box.size
+            && Double(corners[1].y) > box.level - 0.9 * box.size && Double(corners[0].y) < box.level - 0.1 * box.size
     }
 
     /// The angle to go on at. One word hardly shows the slope of its line, but the way

@@ -2,10 +2,14 @@ import CoreGraphics
 import Foundation
 
 extension WritingRun {
+    /// Stands in for the stroke number of ink that isn't writing, like a highlight. A word
+    /// under it stays there.
+    static let markIndex = -1
+
     /// The run of one word. A few letters say little about size and angle, so those come
-    /// from the lines nearby or `slope`, the angle of its line so far. It may close up to
-    /// the strokes in `before`. `marks` is ink that isn't writing but can be in the way.
-    public static func word(_ word: Set<Int>, before: Set<Int> = [], around marks: [[CGPoint]] = [], along slope: Double? = nil, in strokes: [[CGPoint]], page: CGRect) -> WritingRun? {
+    /// from the lines nearby or `slope`, the angle of its line so far. `before` are strokes
+    /// it may cover. `marks`, ink that isn't writing, and `printed` can be in its way.
+    public static func word(_ word: Set<Int>, before: Set<Int> = [], around marks: [[CGPoint]] = [], along slope: Double? = nil, in strokes: [[CGPoint]], page: CGRect, printed: PrintedPage? = nil) -> WritingRun? {
         let pieces = strokes.enumerated().compactMap { index, points -> InkPiece? in
             points.isEmpty ? nil : InkPiece(index: index, points: points)
         }
@@ -24,9 +28,10 @@ extension WritingRun {
         guard let start = letters.map(\.start).min(), let end = letters.map(\.end).max(),
               let top = letters.map(\.top).min(), let bottom = letters.map(\.bottom).max() else { return nil }
 
-        let marks = marks.filter { !$0.isEmpty }.map { InkPiece(index: -1, points: $0) }
+        let marks = marks.filter { !$0.isEmpty }.map { InkPiece(index: markIndex, points: $0) }
         let others = extents(of: pieces.filter { !word.contains($0.index) } + marks, at: angle)
-        let beside = others.filter { $0.bottom > top && $0.top < bottom && !before.contains($0.stroke) }
+        let around = others.filter { !before.contains($0.stroke) }
+        let beside = around.filter { $0.bottom > top && $0.top < bottom }
         let next = beside.map(\.start).filter { $0 > end - 0.2 * size }.min() ?? .infinity
         let line = host.flatMap { $0.letterHeight > 0.4 * size && $0.letterHeight < 1.1 * size ? $0 : nil }
         let height = line?.letterHeight ?? 0.7 * size
@@ -39,7 +44,8 @@ extension WritingRun {
             base: base,
             limit: min(next - 0.4 * height, start + room(from: origin, along: angle, in: page)),
             isRough: line == nil,
-            obstacles: beside.filter { $0.start < start }.map(\.end)
+            obstacles: around,
+            printed: printed
         )
     }
 
@@ -57,7 +63,8 @@ extension WritingRun {
             extents: extents,
             base: isLevel ? base : { _ in ink.baseline },
             limit: limit,
-            obstacles: obstacles
+            obstacles: obstacles,
+            printed: printed
         )
     }
 

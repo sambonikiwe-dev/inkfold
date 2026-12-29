@@ -25,8 +25,10 @@ enum PenFontWriter {
 
     /// What surrounds a single word: the ink before it, the text around it (`after` is
     /// nil while the next word isn't known), how wide and tall the hand writes, the word
-    /// it closes up to and one that shows the baseline of its `line`.
+    /// it closes up to, whose `covered` ink the font replaced, and one on the same `line`.
     struct WordPlace {
+        var covered: Set<Date> = []
+        var printed: PrintedPage?
         let context: Set<Date>
         let before: String
         let after: String?
@@ -60,7 +62,7 @@ enum PenFontWriter {
         let points = near.map { finePoints(of: ink[$0]) }
         let runs = place == nil
             ? WritingRun.find(in: points, new: new, page: page)
-            : [WritingRun.word(new, before: Set(near.indices.filter { context.contains(near[$0]) }), around: around.filter { !InkTidy.canRewrite(ink[$0]) }.map { finePoints(of: ink[$0]) }, along: place?.line?.angle, in: points, page: page)].compactMap { $0 }
+            : [WritingRun.word(new, before: Set(near.indices.filter { place?.covered.contains(ink[near[$0]].path.creationDate) == true }), around: around.filter { !InkTidy.canRewrite(ink[$0]) }.map { finePoints(of: ink[$0]) }, along: place?.line?.angle, in: points, page: page, printed: place?.printed)].compactMap { $0 }
 
         var written: [Int: [PKStroke]] = [:]
         var removed = Set<Int>()

@@ -34,7 +34,8 @@ public struct WritingRun {
     let base: (Double) -> Double
     let limit: Double
     var isRough = false
-    var obstacles: [Double] = []
+    var obstacles: [Extent] = []
+    var printed: PrintedPage?
 
     public var strokes: [Int] { extents.map(\.stroke) }
     public var start: Double { extents.map(\.start).min() ?? 0 }
@@ -167,7 +168,7 @@ public struct WritingRun {
             let extents = owned[first..<index].flatMap { $0 }
             guard !extents.isEmpty else { continue }
             let next = owned[index...].joined().map(\.start).min().map { $0 - 0.4 * letterHeight } ?? limit
-            let run = WritingRun(angle: angle, letterHeight: letterHeight, extents: extents, base: base, limit: min(next, limit), isRough: isRough, obstacles: obstacles)
+            let run = WritingRun(angle: angle, letterHeight: letterHeight, extents: extents, base: base, limit: min(next, limit), isRough: isRough, obstacles: obstacles, printed: printed)
             result.append((run, words[first..<index].map(\.text)))
         }
         return result
