@@ -21,8 +21,8 @@ enum HandwritingReader {
     }
 
     /// The words in a run of strokes. `angle` is the slope it was written at, in
-    /// radians. A word is clear when the reader is sure of it and it is either a
-    /// known word or read the same way without help from a dictionary.
+    /// radians. A word is clear when the reader is sure of it and it is a known word, or
+    /// a name or number read the same way without help from a dictionary.
     static func read(_ strokes: [PKStroke], angle: Double, letterHeight: Double) async -> [ReadWord] {
         guard let picture = drawn(strokes, angle: angle, letterHeight: letterHeight) else { return [] }
         let corrected = words(in: picture, usingDictionary: true)
@@ -34,9 +34,18 @@ enum HandwritingReader {
             let bare = bareWord(word.text)
             let isKnown = known.contains(bare)
             let isRepeated = plain.contains(bare)
-            let isClear = word.confidence > 0.9 ? isKnown || isRepeated : isKnown && isRepeated
+            let isClear = word.confidence > 0.9 ? isKnown || isRepeated && canBeUnknown(word.text) : isKnown && isRepeated
             return ReadWord(text: word.text == "i" ? "I" : word.text, start: word.start, end: word.end, isClear: isClear)
         }
+    }
+
+    /// Whether a word may be missing from every dictionary: names, short forms in
+    /// capitals and anything with a number in it. Other unknown words are misread ones.
+    static func canBeUnknown(_ word: String) -> Bool {
+        let letters = word.filter(\.isLetter)
+        guard let first = letters.first, !word.contains(where: \.isNumber) else { return true }
+        let rest = letters.dropFirst()
+        return first.isUppercase && !rest.isEmpty && (rest.allSatisfy(\.isLowercase) || rest.allSatisfy(\.isUppercase))
     }
 
     /// A word without its punctuation, in small letters.

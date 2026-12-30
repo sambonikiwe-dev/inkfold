@@ -121,7 +121,7 @@ extension WritingRun {
     /// A tall "f" is as long and straight as an underline, but stands up, even in a
     /// slanted hand.
     private static func isLongLetter(_ piece: InkPiece, size: Double) -> Bool {
-        piece.bounds.height > 1.1 * piece.bounds.width && piece.bounds.height < 5.5 * size && piece.thickness < 2.6 * size
+        piece.bounds.height > 1.1 * piece.bounds.width && piece.bounds.height < 4 * size && piece.thickness < 2.6 * size
     }
 
     private static func extents(of pieces: [InkPiece], at angle: Double) -> [Extent] {
