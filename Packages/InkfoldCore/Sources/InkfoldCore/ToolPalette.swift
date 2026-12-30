@@ -62,9 +62,9 @@ public struct ToolSetting: Codable, Equatable {
 /// Four quick colours and three widths per drawing tool, with the last choice
 /// remembered per tool.
 public struct ToolPalette: Codable, Equatable {
-    public static let penColours = ["#1C1C1E", "#1E5EFF", "#E5484D", "#2F9E44"].compactMap(InkColour.init(hex:))
+    public static let penColours = ["#1C1C1E", "#1E5EFF", "#E5484D", "#0C8599"].compactMap(InkColour.init(hex:))
     public static let highlighterColours = ["#FFD60A", "#7CF29A", "#FF8FC7", "#7CC4FF"].compactMap(InkColour.init(hex:))
-    public static let penColourNames = ["Black", "Blue", "Red", "Green"]
+    public static let penColourNames = ["Black", "Blue", "Red", "Teal"]
     public static let highlighterColourNames = ["Yellow", "Green", "Pink", "Blue"]
     public static let widthNames = ["Fine", "Medium", "Bold"]
     public static let penWidths: [Double] = [0.88, 2.2, 3.6]

@@ -222,6 +222,7 @@ final class InkfoldUITests: XCTestCase {
         if !app.buttons["Blue"].waitForExistence(timeout: 10) {
             XCTFail("The pen's colours didn't open. Screen:\n\(app.debugDescription)")
         }
+        XCTAssertTrue(app.buttons["Teal"].exists)
         XCTAssertTrue(app.buttons["Fine"].exists)
         XCTAssertTrue(app.buttons["Bold"].exists)
     }
@@ -302,6 +303,7 @@ final class InkfoldUITests: XCTestCase {
         if !app.buttons["Recolour with colour 1"].waitForExistence(timeout: 10) {
             XCTFail("The recolour colours didn't appear. Screen:\n\(app.debugDescription)")
         }
+        XCTAssertEqual(app.buttons["Recolour with colour 4"].value as? String, "Teal")
     }
 
     func testLassoOffersTidy() {
