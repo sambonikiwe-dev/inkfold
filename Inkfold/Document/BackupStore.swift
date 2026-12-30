@@ -42,14 +42,17 @@ final class BackupStore {
         return known + unlisted(besides: Set(known.map(\.id)))
     }
 
-    /// Nil means there is no backup, either because the copy couldn't be written or
-    /// because it couldn't be listed.
+    /// Nil means the copy couldn't be written. One that couldn't be listed is kept and
+    /// comes back as unlisted, because it may be the only copy of someone's notes.
     @discardableResult
     func makeBackup(of data: Data, displayName: String, holdsEdits: Bool = false) -> BackupEntry? {
-        let entry = BackupEntry(id: UUID(), displayName: displayName, createdAt: Date(), holdsEdits: holdsEdits)
-        guard (try? data.write(to: url(for: entry), options: .atomic)) != nil, list.save(listed() + [entry]) else {
+        var entry = BackupEntry(id: UUID(), displayName: displayName, createdAt: Date(), holdsEdits: holdsEdits)
+        guard (try? data.write(to: url(for: entry), options: .atomic)) != nil else {
             try? FileManager.default.removeItem(at: url(for: entry))
             return nil
+        }
+        if !list.save(listed() + [entry]) {
+            entry.isUnlisted = true
         }
         return entry
     }

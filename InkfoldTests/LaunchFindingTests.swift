@@ -118,17 +118,41 @@ final class LaunchFindingTests: XCTestCase {
         XCTAssertNil(model.errorMessage)
     }
 
-    func testABackupThatCannotBeListedDoesNotCount() throws {
+    private func lock(_ file: URL, _ isLocked: Bool = true) throws {
+        try FileManager.default.setAttributes([.immutable: isLocked], ofItemAtPath: file.path)
+    }
+
+    func testABackupThatCannotBeListedIsKeptAndStillShows() throws {
         let backups = BackupStore(folder: backupFolder)
         let list = backupFolder.appendingPathComponent("index.json")
         for contents in ["[]", "[{"] {
             try Data(contents.utf8).write(to: list)
-            try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: list.path)
-            defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: list.path) }
-            XCTAssertNil(backups.makeBackup(of: TestPDFs.data(pages: 1), displayName: "Notes.pdf"))
-            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: backupFolder.path), ["index.json"])
+            try lock(list)
+            defer { try? lock(list, false) }
+            let data = TestPDFs.data(pages: 1)
+            let backup = try XCTUnwrap(backups.makeBackup(of: data, displayName: "Notes.pdf"))
+            XCTAssertEqual(backup.isUnlisted, true)
+            XCTAssertEqual(try Data(contentsOf: backups.url(for: backup)), data)
+            XCTAssertEqual(backups.entries().map(\.id), [backup.id])
             XCTAssertEqual(try Data(contentsOf: list), Data(contents.utf8))
+            backups.discard(backup)
+            XCTAssertEqual(backups.entries(), [])
         }
+    }
+
+    func testNotesAreKeptWhenAWindowClosesAndTheBackupListCannotBeSaved() throws {
+        let store = makeStore()
+        let model = makeModel(store)
+        let session = try open(makePDF(), in: model)
+        try write(in: session)
+        try breakSaving(of: session)
+        let list = backupFolder.appendingPathComponent("index.json")
+        try lock(list)
+        defer { try? lock(list, false) }
+        model.windowClosed()
+        wait(for: "unlocked") { !store.isOpen(session.pathKey) }
+        let mine = try XCTUnwrap(store.backups.first { $0.isUnlisted == true }, "The notes were dropped")
+        XCTAssertEqual(try strokes(in: store.backupStore.url(for: mine)), 1)
     }
 
     private func keptLists() throws -> [URL] {
