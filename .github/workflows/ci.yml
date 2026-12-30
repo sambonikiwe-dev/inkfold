@@ -14,8 +14,8 @@ concurrency:
 
 jobs:
   build-and-test:
-    runs-on: macos-15
-    timeout-minutes: 40
+    runs-on: macos-15-intel
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
