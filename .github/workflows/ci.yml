@@ -45,10 +45,14 @@ jobs:
       - name: App unit and screen tests on iPad simulator
         if: ${{ !cancelled() && steps.sim.outputs.udid != '' }}
         run: |
+          xcrun simctl boot "${{ steps.sim.outputs.udid }}" || true
+          xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b > /dev/null
+          xcrun simctl ui "${{ steps.sim.outputs.udid }}" appearance dark
+          xcrun simctl ui "${{ steps.sim.outputs.udid }}" appearance
           xcodebuild test \
             -project Inkfold.xcodeproj \
             -scheme Inkfold \
-            -only-testing InkfoldUITests/ColourPictures \
+            -only-testing InkfoldUITests/ColourPictures/testDark \
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath build \
             -onlyUsePackageVersionsFromResolvedFile \

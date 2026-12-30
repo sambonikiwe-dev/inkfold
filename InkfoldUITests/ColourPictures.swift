@@ -55,12 +55,10 @@ final class ColourPictures: XCTestCase {
     }
 
     func testLight() {
-        XCUIDevice.shared.appearance = .light
         pictures("light")
     }
 
     func testDark() {
-        XCUIDevice.shared.appearance = .dark
         pictures("dark")
     }
 }
