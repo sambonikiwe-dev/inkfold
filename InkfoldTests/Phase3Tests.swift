@@ -30,6 +30,43 @@ final class Phase3Tests: XCTestCase {
         XCTAssertEqual(saved.excerpts(for: id).first?.source, "Paper, page 3")
     }
 
+    func testUnreadableThemesAreKeptWhenSomethingNewIsTagged() throws {
+        let folder = try temporaryFolder()
+        let unreadable = Data("{\"projects\":[{\"name\":".utf8)
+        try unreadable.write(to: folder.appendingPathComponent("research.json"))
+
+        let store = ResearchStore(folder: folder)
+        XCTAssertTrue(store.showsUnreadableNotice)
+        let added = store.projectForTagging()
+
+        let kept = try keptFiles(in: folder)
+        XCTAssertEqual(kept.count, 1)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(kept.first)), unreadable)
+        let reopened = ResearchStore(folder: folder)
+        XCTAssertFalse(reopened.showsUnreadableNotice)
+        XCTAssertEqual(reopened.library.projects.map(\.id), [added.id])
+        XCTAssertEqual(try keptFiles(in: folder), kept)
+    }
+
+    func testKeptThemesComeBackOnceTheyCanBeRead() throws {
+        let folder = try temporaryFolder()
+        let earlier = ResearchProject(name: "Thesis")
+        let data = try JSONEncoder().encode(ResearchLibrary(projects: [earlier]))
+        try data.write(to: folder.appendingPathComponent("research-kept-\(UUID().uuidString).json"))
+        let current = ResearchProject(name: "My research")
+        try JSONEncoder().encode(ResearchLibrary(projects: [current])).write(to: folder.appendingPathComponent("research.json"))
+
+        let store = ResearchStore(folder: folder)
+        XCTAssertEqual(store.library.projects.map(\.id), [current.id, earlier.id])
+        XCTAssertEqual(try keptFiles(in: folder), [])
+        XCTAssertEqual(ResearchStore(folder: folder).library.projects.count, 2)
+    }
+
+    private func keptFiles(in folder: URL) throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("research-kept-") }
+    }
+
     func testTaggingWithoutAProjectMakesOne() throws {
         let store = ResearchStore(folder: try temporaryFolder())
         XCTAssertNil(store.currentProject)

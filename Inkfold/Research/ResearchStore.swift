@@ -1,5 +1,6 @@
 import Foundation
 import InkfoldCore
+import SwiftUI
 
 /// Research projects, codebooks and excerpts, saved on this device and shared by
 /// every window.
@@ -11,21 +12,31 @@ final class ResearchStore: ObservableObject {
         didSet { UserDefaults.standard.set(currentProjectID?.uuidString, forKey: Self.currentKey) }
     }
 
+    /// Shows once per launch when the saved themes couldn't be read.
+    @Published var showsUnreadableNotice: Bool
+
     /// The theme the themes page showed last, so it reopens in the same place.
     var lastSelection: BoardSelection?
 
     private static let currentKey = "currentResearchProject"
-    private let storeURL: URL
+    private let file: SavedFile<ResearchLibrary>
 
     init(folder: URL? = nil) {
         let base = folder ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
-        storeURL = base.appendingPathComponent("research.json")
-        if let data = try? Data(contentsOf: storeURL), let saved = try? JSONDecoder().decode(ResearchLibrary.self, from: data) {
-            library = saved
-        } else {
-            library = ResearchLibrary()
+        let file = SavedFile<ResearchLibrary>(url: base.appendingPathComponent("research.json"))
+        var saved = file.load() ?? ResearchLibrary()
+        let unreadable = file.isUnreadable
+        let returned = file.readableAgain()
+        if !returned.isEmpty {
+            returned.forEach { saved.restore($0.value) }
+            if file.save(saved) {
+                returned.forEach { try? FileManager.default.removeItem(at: $0.url) }
+            }
         }
+        self.file = file
+        library = saved
+        showsUnreadableNotice = unreadable
         let remembered = UserDefaults.standard.string(forKey: Self.currentKey).flatMap(UUID.init(uuidString:))
         currentProjectID = library.projects.first { $0.id == remembered }?.id ?? library.projects.first?.id
     }
@@ -76,8 +87,7 @@ final class ResearchStore: ObservableObject {
 
     private func change(_ body: (inout ResearchLibrary) -> Void) {
         body(&library)
-        guard let data = try? JSONEncoder().encode(library) else { return }
-        try? data.write(to: storeURL, options: .atomic)
+        file.save(library)
     }
 
     func exportFiles(projectID: UUID, constructID: UUID) -> (markdown: URL, word: URL)? {
@@ -102,6 +112,21 @@ final class ResearchStore: ObservableObject {
         let banned = CharacterSet(charactersIn: "/\\:?%*|\"<>")
         let cleaned = name.components(separatedBy: banned).joined(separator: "-").trimmingCharacters(in: .whitespaces)
         return cleaned.isEmpty ? "Excerpts" : cleaned
+    }
+}
+
+extension View {
+    /// Says that the saved themes couldn't be read and are kept, on the screens that
+    /// would otherwise look as if they were gone.
+    func unreadableThemesAlert(_ store: ResearchStore) -> some View {
+        alert("Your saved themes couldn't be opened", isPresented: Binding(
+            get: { store.showsUnreadableNotice },
+            set: { store.showsUnreadableNotice = $0 }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Inkfold has kept them on this iPad and will try again each time it opens. Themes you add now are saved separately, and your PDFs and highlights are safe.")
+        }
     }
 }
 

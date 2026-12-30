@@ -94,6 +94,7 @@ struct TagExcerptSheet: View {
                 }
             }
         }
+        .unreadableThemesAlert(store)
     }
 
     private func binding(for id: UUID) -> Binding<Bool> {

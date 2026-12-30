@@ -166,6 +166,12 @@ public struct ResearchLibrary: Codable, Equatable {
         return project
     }
 
+    /// Adds the projects of another library that this one doesn't have.
+    public mutating func restore(_ other: ResearchLibrary) {
+        let known = Set(projects.map(\.id))
+        projects += other.projects.filter { !known.contains($0.id) }
+    }
+
     public mutating func update(_ id: UUID, _ change: (inout ResearchProject) -> Void) {
         guard let index = projects.firstIndex(where: { $0.id == id }) else { return }
         change(&projects[index])
