@@ -15,6 +15,7 @@ struct LibraryView: View {
     @State private var excerptPlace: ExcerptPlace?
     @State private var copyToRemove: DocumentRecord?
     private let links = AppLinks.current
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openURL) private var openURL
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
@@ -255,6 +256,12 @@ struct LibraryView: View {
         }
     }
 
+    /// Inside a button the secondary style is a faded blue, which nearly vanishes on
+    /// dark mode's grey rows, so dark mode takes the system's grey instead.
+    private var detailStyle: AnyShapeStyle {
+        colorScheme == .dark ? AnyShapeStyle(Color(.secondaryLabel)) : AnyShapeStyle(.secondary)
+    }
+
     private func row(_ record: DocumentRecord) -> some View {
         Button {
             model.open(record)
@@ -269,12 +276,12 @@ struct LibraryView: View {
                         .lineLimit(1)
                     Text(details(for: record))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(detailStyle)
                 }
                 Spacer()
                 if record.isPinned {
                     Image(systemName: "pin.fill")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(detailStyle)
                 }
             }
         }

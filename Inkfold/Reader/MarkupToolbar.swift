@@ -6,8 +6,15 @@ import SwiftUI
 struct MarkupToolbar: View {
     @ObservedObject var session: DocumentSession
     @State private var showsStyle = false
+    @Environment(\.colorScheme) private var colorScheme
 
     static let minimumTarget: CGFloat = 44
+
+    /// The bar turns mid grey over a white page in dark mode, where the app's own
+    /// blue is too dark to see.
+    static func blue(in scheme: ColorScheme) -> Color {
+        scheme == .dark ? BoardColours.tintedText : .accentColor
+    }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -76,6 +83,7 @@ struct MarkupToolbar: View {
         } label: {
             Image(systemName: symbol(for: tool))
                 .font(.title3)
+                .foregroundStyle(Self.blue(in: colorScheme))
                 .frame(width: Self.minimumTarget, height: Self.minimumTarget)
                 .background(session.tool == tool ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 10))
                 .contentShape(Rectangle())
@@ -157,6 +165,7 @@ struct MarkupToolbar: View {
                 session.finishAddingSpace()
             }
             .buttonStyle(.bordered)
+            .tint(Self.blue(in: colorScheme))
         }
     }
 
@@ -179,6 +188,7 @@ struct MarkupToolbar: View {
                     .frame(minHeight: 32)
             }
             .buttonStyle(.bordered)
+            .tint(Self.blue(in: colorScheme))
             Button(role: .destructive) {
                 session.removeSpace()
             } label: {
@@ -250,6 +260,7 @@ struct MarkupToolbar: View {
                         .frame(minHeight: 32)
                 }
                 .buttonStyle(.bordered)
+                .tint(Self.blue(in: colorScheme))
                 .disabled(!session.hasTextSelection)
             }
             Button {
