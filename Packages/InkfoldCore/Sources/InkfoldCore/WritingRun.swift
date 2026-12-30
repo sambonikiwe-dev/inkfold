@@ -18,7 +18,8 @@ public struct ReadWord: Equatable {
 }
 
 /// A stretch of new handwriting on one line, with nothing else in between, and
-/// where it sits. Distances run along the writing, turned by `angle`.
+/// where it sits. Distances run along the writing, turned by `angle`. `inkHeight` is the
+/// letter height that its ink shows by itself, once it is known what it says.
 public struct WritingRun {
     struct Extent {
         let stroke: Int
@@ -30,10 +31,13 @@ public struct WritingRun {
 
     public let angle: Double
     public let letterHeight: Double
+    public var inkHeight: Double?
     let extents: [Extent]
     let base: (Double) -> Double
     let limit: Double
     var isRough = false
+    var obstacles: [Extent] = []
+    var printed: PrintedPage?
 
     public var strokes: [Int] { extents.map(\.stroke) }
     public var start: Double { extents.map(\.start).min() ?? 0 }
@@ -166,7 +170,7 @@ public struct WritingRun {
             let extents = owned[first..<index].flatMap { $0 }
             guard !extents.isEmpty else { continue }
             let next = owned[index...].joined().map(\.start).min().map { $0 - 0.4 * letterHeight } ?? limit
-            let run = WritingRun(angle: angle, letterHeight: letterHeight, extents: extents, base: base, limit: min(next, limit), isRough: isRough)
+            let run = WritingRun(angle: angle, letterHeight: letterHeight, extents: extents, base: base, limit: min(next, limit), isRough: isRough, obstacles: obstacles, printed: printed)
             result.append((run, words[first..<index].map(\.text)))
         }
         return result

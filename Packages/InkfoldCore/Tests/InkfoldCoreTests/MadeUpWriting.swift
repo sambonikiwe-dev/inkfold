@@ -7,6 +7,7 @@ import Foundation
 struct MadeUpWriting {
     var seed: UInt64 = 1
     var shake = 0.0
+    var space = 14.0
 
     /// The strokes of `text`, starting at `origin` and running along `degrees`.
     func strokes(_ text: String, at origin: CGPoint, degrees: Double = 0) -> [[CGPoint]] {
@@ -19,7 +20,7 @@ struct MadeUpWriting {
         var x = 0.0
         for character in text {
             guard let letter = Self.letter(character) else {
-                x += 14 + 6 * next()
+                x += space + 6 * next()
                 continue
             }
             let scale = 1 + 0.18 * next()

@@ -30,9 +30,15 @@ final class WordByWordTests: XCTestCase {
 
     /// A page to write on in the pen font, word by word, that reads `words` without
     /// Vision. The pen only counts as resting after a long time.
-    private func open(reading words: [Written] = [], after delay: TimeInterval = 0, unclear: @escaping () -> Set<String> = { [] }) throws -> (DocumentSession, PDFPage) {
+    private func open(reading words: [Written] = [], after delay: TimeInterval = 0, printing: ((CGContext) -> Void)? = nil, unclear: @escaping () -> Set<String> = { [] }) throws -> (DocumentSession, PDFPage) {
         let url = folder.appendingPathComponent("Notes.pdf")
-        try TestPDFs.data(pages: 1).write(to: url)
+        let data = printing.map { draw in
+            UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: TestPDFs.letter)).pdfData { context in
+                context.beginPage()
+                draw(context.cgContext)
+            }
+        }
+        try (data ?? TestPDFs.data(pages: 1)).write(to: url)
         let file = DocumentFile(url: url)
         let session = try DocumentSession(file: file, data: file.read(), recordID: UUID(), startPage: 0)
         session.tool = .pen
@@ -53,19 +59,20 @@ final class WordByWordTests: XCTestCase {
         return (session, try XCTUnwrap(session.engine.document.page(at: 0)))
     }
 
-    /// Words made from the other font's letters, with ordinary spaces.
-    private func write(_ text: String, at origin: CGPoint = CGPoint(x: 80, y: 300), size: Double = 11) throws -> [Written] {
+    /// Words made from the other font's letters, with ordinary spaces unless `space`,
+    /// in letter heights, says otherwise.
+    private func write(_ text: String, at origin: CGPoint = CGPoint(x: 80, y: 300), size: Double = 11, space: Double = 1.3, spaces: [Double] = []) throws -> [Written] {
         let book = try XCTUnwrap(PenFontBook.book(for: .badScript))
         var x = origin.x
         var date = Date()
-        return try text.split(separator: " ").map { part in
+        return try text.split(separator: " ").enumerated().map { index, part in
             let word = String(part)
             let letters = try XCTUnwrap(book.words(in: word))
             let strokes = WritingRun.sample(of: letters, xHeight: book.xHeight, letterHeight: size).map { path -> PKStroke in
                 date.addTimeInterval(0.01)
                 return stroke(path.map { CGPoint(x: x + $0.x, y: origin.y + $0.y) }, at: date)
             }
-            x = PKDrawing(strokes: strokes).bounds.maxX + 1.3 * size
+            x = PKDrawing(strokes: strokes).bounds.maxX + (index < spaces.count ? spaces[index] : space) * size
             return Written(text: word, strokes: strokes)
         }
     }
@@ -297,6 +304,232 @@ final class WordByWordTests: XCTestCase {
             _ = wait(5) { words.allSatisfy { isGone($0, from: page, in: session) } }
             XCTAssertEqual(words.filter { !isGone($0, from: page, in: session) }.map(\.text), [], phrase)
         }
+    }
+
+    /// The empty stretches between the words on a page with one line, in letter heights.
+    private func gaps(on page: PDFPage, in session: DocumentSession) -> [Double] {
+        var gaps: [Double] = []
+        var reached: Double?
+        for stroke in session.ink.lift(page).strokes.map({ PenFontWriter.finePoints(of: $0).map { Double($0.x) } }).sorted(by: { $0.min()! < $1.min()! }) {
+            if let end = reached, stroke.min()! - end > 5 {
+                gaps.append((stroke.min()! - end) / (session.penFontSize ?? 11))
+            }
+            reached = max(reached ?? -.infinity, stroke.max()!)
+        }
+        return gaps
+    }
+
+    func testWordsWrittenFarApartCloseUpAndUndoPutsEachOneBack() throws {
+        for font in PenFont.allCases {
+            let words = try write("people work better when they rest", space: 2.9)
+            let (session, page) = try open(reading: words)
+            session.penFont = font
+            session.autoTidy.words.rest = 0.2
+            draw(words.flatMap(\.strokes), on: page, in: session)
+            let written = session.ink.lift(page)
+            XCTAssertEqual(try XCTUnwrap(gaps(on: page, in: session).max()), 2.9, accuracy: 0.4)
+            XCTAssertTrue(wait { words.allSatisfy { isGone($0, from: page, in: session) } })
+            let found = gaps(on: page, in: session)
+            XCTAssertEqual(found.count, 5, "\(font): \(found)")
+            XCTAssertLessThan(found.max() ?? 0, 1.7, "\(font): \(found)")
+            words.indices.forEach { _ in session.undoManager.undo() }
+            let back = session.ink.lift(page)
+            XCTAssertEqual(back.strokes.map(\.path.creationDate), written.strokes.map(\.path.creationDate))
+            assertRect(back.bounds, written.bounds, tolerance: 0.01)
+        }
+    }
+
+    func testEveryWordOnALineHasOneSizeAlsoBesideInk() throws {
+        for (text, left) in [("when we write it looks good", nil), ("when we write it looks good", 0), ("people work better together", 0), ("people work better together", 1)] as [(String, Int?)] {
+            let words = try write(text, space: 2)
+            let (session, page) = try open(reading: words) { left.map { [words[$0].text] } ?? [] }
+            session.autoTidy.words.rest = 0.1
+            draw(words.flatMap(\.strokes), on: page, in: session)
+            let name = "\(text), \(left.map { words[$0].text } ?? "nothing") in ink"
+            XCTAssertTrue(wait { words.indices.allSatisfy { $0 == left || isGone(words[$0], from: page, in: session) } }, name)
+            XCTAssertEqual(try XCTUnwrap(session.penFontSize), 10, accuracy: 1.5, name)
+            let found = gaps(on: page, in: session)
+            XCTAssertLessThan(found.max() ?? 0, 1.8, "\(name): \(found)")
+        }
+    }
+
+    func testUnevenGapsComeOutEven() throws {
+        let words = try write("people work better when they rest", spaces: [2.9, 0.9, 2.5, 1.4, 2])
+        let (session, page) = try open(reading: words)
+        session.autoTidy.words.rest = 0.2
+        draw(words.flatMap(\.strokes), on: page, in: session)
+        XCTAssertTrue(wait { words.allSatisfy { isGone($0, from: page, in: session) } })
+        let found = gaps(on: page, in: session)
+        XCTAssertEqual(found.count, 5, "\(found)")
+        XCTAssertLessThan((found.max() ?? 0) - (found.min() ?? 0), 0.8, "\(found)")
+        XCTAssertLessThan(found.max() ?? 0, 1.7, "\(found)")
+    }
+
+    func testAWordThatStaysInInkClosesUpToo() throws {
+        let words = try write("people work better", space: 2.6)
+        let (session, page) = try open(reading: words) { ["work"] }
+        session.autoTidy.words.rest = 0.2
+        draw(words.flatMap(\.strokes), on: page, in: session)
+        XCTAssertTrue(wait { isGone(words[0], from: page, in: session) && isGone(words[2], from: page, in: session) })
+        XCTAssertTrue(has(words[1], on: page, in: session))
+        let found = gaps(on: page, in: session)
+        XCTAssertEqual(found.count, 2, "\(found)")
+        XCTAssertLessThan(found.max() ?? 0, 1.7, "\(found)")
+    }
+
+    func testANumberThatWaitedLeavesNoHole() throws {
+        let words = try write("room 25 has people", space: 2.6)
+        let (session, page) = try open(reading: words)
+        session.autoTidy.words.rest = 0.2
+        draw(words.flatMap(\.strokes), on: page, in: session)
+        XCTAssertTrue(wait { words.allSatisfy { isGone($0, from: page, in: session) } })
+        let found = gaps(on: page, in: session)
+        XCTAssertEqual(found.count, 3, "\(found)")
+        XCTAssertLessThan(found.max() ?? 0, 1.7, "\(found)")
+    }
+
+    func testANoteFourLetterHeightsAwayStaysWhereItIs() throws {
+        let words = try write("people work better", space: 1.6)
+        let end = PKDrawing(strokes: words[2].strokes).bounds.maxX
+        let note = try write("remember", at: CGPoint(x: end + 4 * 11, y: 300))[0]
+        let (session, page) = try open(reading: words + [note])
+        session.autoTidy.words.rest = 0.2
+        draw((words + [note]).flatMap(\.strokes), on: page, in: session)
+        XCTAssertTrue(wait { (words + [note]).allSatisfy { isGone($0, from: page, in: session) } })
+        let start = PKDrawing(strokes: note.strokes).bounds.minX
+        let set = session.ink.lift(page).strokes.map(\.renderBounds.minX).filter { $0 > start - 11 }.min()
+        XCTAssertEqual(try XCTUnwrap(set), start, accuracy: 5)
+    }
+
+    func testWordsDoNotSlideOverAHighlight() throws {
+        let words = try write("people work better", space: 2.6)
+        let middle = (PKDrawing(strokes: words[0].strokes).bounds.maxX + PKDrawing(strokes: words[1].strokes).bounds.minX) / 2
+        let (session, page) = try open(reading: words)
+        let line = PKStroke(ink: PKInk(.marker, color: .yellow), path: stroke((0...10).map { CGPoint(x: middle, y: 288 + CGFloat($0)) }).path)
+        session.inkDidChange(on: page, drawing: PKDrawing(strokes: [line]))
+        session.autoTidy.words.rest = 0.2
+        draw(words.flatMap(\.strokes), on: page, in: session)
+        XCTAssertTrue(wait { words.allSatisfy { isGone($0, from: page, in: session) } })
+        let bounds = session.ink.lift(page).strokes.filter { $0.ink.inkType != .marker }.map(\.renderBounds)
+        XCTAssertFalse(bounds.contains { $0.minX < middle && $0.maxX > middle })
+        let next = try XCTUnwrap(bounds.map(\.minX).filter { $0 > middle }.min())
+        XCTAssertLessThan(next, middle + 11, "It stayed where it was written")
+    }
+
+    func testAHighlightAddedWhileAWordIsReadKeepsItInPlace() throws {
+        let words = try write("people work better", space: 2.6)
+        let middle = (PKDrawing(strokes: words[0].strokes).bounds.maxX + PKDrawing(strokes: words[1].strokes).bounds.minX) / 2
+        let (session, page) = try open(reading: words, after: 0.8)
+        session.autoTidy.words.rest = 0.2
+        draw(words.flatMap(\.strokes), on: page, in: session)
+        XCTAssertTrue(wait { isGone(words[0], from: page, in: session) })
+        XCTAssertTrue(has(words[1], on: page, in: session))
+        let line = PKStroke(ink: PKInk(.marker, color: .yellow), path: stroke((0...10).map { CGPoint(x: middle, y: 288 + CGFloat($0)) }).path)
+        session.inkDidChange(on: page, drawing: PKDrawing(strokes: session.ink.lift(page).strokes + [line]))
+        XCTAssertTrue(wait { words.allSatisfy { isGone($0, from: page, in: session) } })
+        let bounds = session.ink.lift(page).strokes.filter { $0.ink.inkType != .marker }.map(\.renderBounds)
+        XCTAssertFalse(bounds.contains { $0.minX < middle && $0.maxX > middle })
+        XCTAssertLessThan(try XCTUnwrap(bounds.map(\.minX).filter { $0 > middle }.min()), middle + 11)
+    }
+
+    /// Where the second of two words written far apart starts, and where it was written.
+    private func secondWord(over printing: @escaping (CGContext, CGFloat) -> Void) throws -> (set: CGFloat, written: CGFloat) {
+        let words = try write("people work", space: 2.6)
+        let written = PKDrawing(strokes: words[1].strokes).bounds.minX
+        let middle = (PKDrawing(strokes: words[0].strokes).bounds.maxX + written) / 2
+        let (session, page) = try open(reading: words, printing: { printing($0, middle) })
+        session.autoTidy.words.rest = 0.2
+        draw(words.flatMap(\.strokes), on: page, in: session)
+        XCTAssertTrue(wait { words.allSatisfy { isGone($0, from: page, in: session) } })
+        var reached = CGFloat.infinity
+        for bounds in session.ink.lift(page).strokes.map(\.renderBounds).sorted(by: { $0.minX < $1.minX }) {
+            if bounds.minX > reached + 3 { return (bounds.minX, written) }
+            reached = max(reached.isInfinite ? 0 : reached, bounds.maxX)
+        }
+        throw CocoaError(.featureUnsupported)
+    }
+
+    private func rule(_ context: CGContext, every spacing: CGFloat = 24) {
+        context.setStrokeColor(UIColor(white: 0.6, alpha: 1).cgColor)
+        context.setLineWidth(0.5)
+        for y in stride(from: 12, to: 792, by: spacing) {
+            context.strokeLineSegments(between: [CGPoint(x: 40, y: y), CGPoint(x: 580, y: y)])
+        }
+    }
+
+    private func scan(_ context: CGContext, printing: (CGContext) -> Void) {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.5
+        let picture = UIGraphicsImageRenderer(size: TestPDFs.letter, format: format).image { image in
+            UIColor(white: 0.86, alpha: 1).setFill()
+            image.fill(CGRect(origin: .zero, size: TestPDFs.letter))
+            printing(image.cgContext)
+            var random: UInt64 = 5
+            for _ in 0..<60_000 {
+                random = random &* 6364136223846793005 &+ 1442695040888963407
+                UIColor(white: CGFloat(random >> 60) / 16, alpha: 0.15).setFill()
+                image.fill(CGRect(x: Double((random >> 20) % 6120) / 10, y: Double((random >> 40) % 7920) / 10, width: 0.7, height: 0.7))
+            }
+        }
+        UIGraphicsPushContext(context)
+        picture.draw(in: CGRect(origin: .zero, size: TestPDFs.letter))
+        UIGraphicsPopContext()
+    }
+
+    func testWordsCloseUpOnRuledAndScannedPages() throws {
+        for (name, isScan) in [("ruled", false), ("scan", true)] {
+            let found = try secondWord { context, _ in
+                if isScan {
+                    self.scan(context) { self.rule($0) }
+                } else {
+                    self.rule(context)
+                }
+            }
+            XCTAssertLessThan(found.set, found.written - 10, name)
+        }
+    }
+
+    func testWordsDoNotSlideOverPrint() throws {
+        let label = { (context: CGContext, middle: CGFloat) in
+            UIGraphicsPushContext(context)
+            ("No:" as NSString).draw(at: CGPoint(x: middle - 7, y: 290), withAttributes: [.font: UIFont.systemFont(ofSize: 9)])
+            UIGraphicsPopContext()
+        }
+        let border = { (context: CGContext, middle: CGFloat) in
+            context.setStrokeColor(UIColor.black.cgColor)
+            context.setLineWidth(0.5)
+            context.stroke(CGRect(x: 60, y: 280, width: middle - 60, height: 30))
+            context.stroke(CGRect(x: middle, y: 280, width: 200, height: 30))
+        }
+        let prints: [(String, (CGContext, CGFloat) -> Void)] = [
+            ("label", label),
+            ("border", border),
+            ("label on ruled paper", { self.rule($0); label($0, $1) }),
+            ("scanned border", { context, middle in self.scan(context) { self.rule($0); border($0, middle) } })
+        ]
+        for (name, printing) in prints {
+            let found = try secondWord(over: printing)
+            XCTAssertEqual(found.set, found.written, accuracy: 4, name)
+        }
+    }
+
+    func testWritingGoesOnBesideAWordThatClosedUp() throws {
+        let first = try write("people work", space: 2.6)
+        let (session, page) = try open(reading: first)
+        session.autoTidy.words.rest = 0.2
+        draw(first.flatMap(\.strokes), on: page, in: session)
+        XCTAssertTrue(wait { first.allSatisfy { isGone($0, from: page, in: session) } })
+        let shown = session.ink.lift(page)
+        let next = try write("better", at: CGPoint(x: shown.bounds.maxX + 14, y: 300))[0]
+        session.autoTidy.words.read = { strokes, _, _ in
+            let own = strokes.filter { next.dates.contains($0.path.creationDate) }
+            let bounds = PKDrawing(strokes: own).bounds
+            return own.isEmpty ? [] : [ReadWord(text: "better", start: Double(bounds.minX), end: Double(bounds.maxX), isClear: true)]
+        }
+        draw(next.strokes, on: page, in: session)
+        XCTAssertTrue(wait { isGone(next, from: page, in: session) })
+        XCTAssertTrue(Set(shown.strokes.map(\.path.creationDate)).isSubset(of: dates(on: page, in: session)), "The words before it were read again")
+        XCTAssertEqual(gaps(on: page, in: session).count, 2)
     }
 
     func testTidyingWorksWordByWord() throws {

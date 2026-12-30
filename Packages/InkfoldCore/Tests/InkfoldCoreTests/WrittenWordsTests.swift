@@ -50,6 +50,40 @@ final class WrittenWordsTests: XCTestCase {
         XCTAssertEqual(words.add(dot), .marks(0))
     }
 
+    func testThePenGoesByWhatTheLastWordLooksLikeNow() {
+        let hand = MadeUpWriting(space: 26)
+        let line = hand.strokes("up us at", at: CGPoint(x: 80, y: 300))
+        let first = Array(line.prefix(hand.strokes("up", at: .zero).count + hand.strokes("us", at: .zero).count))
+        let shown = Array(first.suffix(2)).map { stroke in stroke.map { CGPoint(x: $0.x - 20, y: $0.y) } }
+        let end = InkSpan(shown.flatMap { $0 }).maxX
+
+        var beside = WrittenWords()
+        XCTAssertEqual(starts(in: places(of: first, in: &beside)), 2)
+        beside.show(1, as: shown)
+        let next = hand.strokes("at", at: CGPoint(x: end + 13, y: 300))
+        XCTAssertEqual(places(of: next, in: &beside).first, .startsWord(continuesLine: true))
+
+        var further = WrittenWords()
+        _ = places(of: first, in: &further)
+        further.show(1, as: shown.map { stroke in stroke.map { CGPoint(x: $0.x - 25, y: $0.y) } })
+        XCTAssertEqual(places(of: Array(line.dropFirst(first.count)), in: &further).first, .startsWord(continuesLine: true))
+    }
+
+    func testAnotherColumnIsNoPartOfTheSentence() {
+        for (space, apart) in [(14.0, 40.0), (20, 40), (26, 52)] {
+            for seed in [UInt64(4), 5, 6] {
+                var words = WrittenWords()
+                let hand = MadeUpWriting(seed: seed, shake: 0.15, space: space)
+                let line = hand.strokes("the planet is going up", at: CGPoint(x: 80, y: 300))
+                let found = places(of: line, in: &words).filter { if case .startsWord = $0 { return true } else { return false } }
+                XCTAssertEqual(found.dropFirst(), ArraySlice(repeating: .startsWord(continuesLine: true), count: 4), "space \(space) seed \(seed)")
+                let end = InkSpan(line.flatMap { $0 }).maxX
+                let note = hand.strokes("note", at: CGPoint(x: end + apart, y: 300))
+                XCTAssertEqual(words.add(note[0]), .startsWord(continuesLine: false), "space \(space) seed \(seed)")
+            }
+        }
+    }
+
     func testTheGapsLearntSurviveStartingOver() {
         var words = WrittenWords()
         let line = MadeUpWriting(seed: 4, shake: 0.15).strokes(text, at: CGPoint(x: 80, y: 300))

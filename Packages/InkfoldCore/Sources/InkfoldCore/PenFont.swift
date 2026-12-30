@@ -47,4 +47,15 @@ public struct PenWord {
         self.strokes = strokes
         self.width = width
     }
+
+    /// Several words side by side as one, `space` apart.
+    public init(_ words: [PenWord], space: Double) {
+        var strokes: [[CGPoint]] = []
+        var x = 0.0
+        for word in words {
+            strokes += word.strokes.map { stroke in stroke.map { CGPoint(x: Double($0.x) + x, y: Double($0.y)) } }
+            x += word.width + space
+        }
+        self.init(strokes: strokes, width: max(x - space, 0))
+    }
 }

@@ -19,16 +19,24 @@ enum PenFontWriter {
         var read: Set<Date> = []
         var isHeld = false
         var stretch: Double?
+        var place: SetWord?
+        var height: Double?
+        var inkHeight: Double?
     }
 
-    /// What surrounds a single word: the ink before it, which helps to read it, and
-    /// the text around it. `after` is nil while the next word isn't known yet. `hand`
-    /// is how wide the words so far were written.
+    /// What surrounds a single word: the ink before it, the text around it (`after` is
+    /// nil while the next word isn't known), how wide and tall the hand writes, the word
+    /// it closes up to, whose `covered` ink the font replaced, and one on the same `line`.
     struct WordPlace {
+        var covered: Set<Date> = []
+        var printed: PrintedPage?
         let context: Set<Date>
         let before: String
         let after: String?
         var hand = HandWidth()
+        var sizes = LetterSizes()
+        var previous: SetWord?
+        var line: SetWord?
     }
 
     /// Font letters are finer than handwriting, so their pen is too.
@@ -47,14 +55,15 @@ enum PenFontWriter {
         let nothing = Outcome(drawing: drawing, added: [], replaced: [], kept: [])
         guard let book = PenFontBook.book(for: font) else { return nothing }
         let ink = drawing.strokes
-        let near = InkTidy.strokes(in: drawing, near: dates).filter { InkTidy.canRewrite(ink[$0]) }
+        let around = InkTidy.strokes(in: drawing, near: dates)
+        let near = around.filter { InkTidy.canRewrite(ink[$0]) }
         let new = Set(near.indices.filter { dates.contains(ink[near[$0]].path.creationDate) })
         guard !new.isEmpty else { return nothing }
         let context = near.filter { place?.context.contains(ink[$0].path.creationDate) == true }
         let points = near.map { finePoints(of: ink[$0]) }
         let runs = place == nil
             ? WritingRun.find(in: points, new: new, page: page)
-            : [WritingRun.word(new, in: points, page: page)].compactMap { $0 }
+            : [WritingRun.word(new, before: Set(near.indices.filter { place?.covered.contains(ink[near[$0]].path.creationDate) == true }), around: around.filter { !InkTidy.canRewrite(ink[$0]) }.map { finePoints(of: ink[$0]) }, along: place?.line?.angle, in: points, page: page, printed: place?.printed)].compactMap { $0 }
 
         var written: [Int: [PKStroke]] = [:]
         var removed = Set<Int>()
@@ -63,6 +72,9 @@ enum PenFontWriter {
         var texts: [String] = []
         var seen = Set<Date>()
         var stretch: Double?
+        var setAs: SetWord?
+        var height: Double?
+        var inkHeight: Double?
         for run in runs {
             let own = run.strokes.map { near[$0] }
             let words = await read((context + own).map { ink[$0] }, run.angle, run.letterHeight).filter { word in
@@ -76,18 +88,26 @@ enum PenFontWriter {
             texts.append(text)
             seen.formUnion(own.map { ink[$0].path.creationDate })
             guard place.map({ isPlainText(text, in: $0) && !couldBeMark(text, strokes: own.count) }) ?? isPlainText(text) else { continue }
+            if let place {
+                let word = self.word(run, reading: words, in: book, place: place, lastSize: lastSize)
+                stretch = word.stretch
+                setAs = word.place
+                guard let paths = word.paths else { continue }
+                let indices = run.strokes.map { near[$0] }.sorted()
+                let originals = indices.map { ink[$0] }
+                size = word.place.size
+                height = word.height
+                inkHeight = word.inkHeight
+                written[indices[0]] = strokes(along: paths, colour: originals[0].ink.color, width: penWidth(of: originals, letterHeight: word.place.size))
+                removed.formUnion(indices)
+                continue
+            }
             for part in run.parts(reading: words) {
                 let indices = part.run.strokes.map { near[$0] }.sorted()
                 let originals = indices.map { ink[$0] }
                 guard let set = book.words(in: part.words.joined(separator: " ")) else { continue }
-                let said = part.words.joined(separator: " ")
-                if let place, let width = part.run.stretch(to: set, saying: said, xHeight: book.xHeight, letterWidth: book.letterWidth) {
-                    stretch = width
-                    guard place.hand.fits(width) else { continue }
-                }
-                let run = place == nil ? part.run : part.run.fitted(to: set, saying: said, xHeight: book.xHeight)
-                let nextSize = run.size(after: size)
-                guard let paths = run.setting(set, xHeight: book.xHeight, size: nextSize) else { continue }
+                let nextSize = part.run.size(after: size)
+                guard let paths = part.run.setting(set, xHeight: book.xHeight, size: nextSize) else { continue }
                 size = nextSize
                 written[indices[0]] = strokes(along: paths, colour: originals[0].ink.color, width: penWidth(of: originals, letterHeight: nextSize))
                 removed.formUnion(indices)
@@ -102,6 +122,8 @@ enum PenFontWriter {
             outcome.isHeld = true
             return outcome
         }
+        outcome.place = setAs
+        outcome.height = height
         guard !removed.isEmpty else { return outcome }
         let result = ink.indices.flatMap { index in
             written[index] ?? (removed.contains(index) ? [] : [ink[index]])
@@ -114,8 +136,34 @@ enum PenFontWriter {
             size: size,
             text: outcome.text,
             read: seen,
-            stretch: stretch
+            stretch: stretch,
+            place: setAs,
+            height: height,
+            inkHeight: inkHeight
         )
+    }
+
+    /// One word in the font, closed up to the word before it. One that isn't clear, or
+    /// is too unlike its ink, keeps its own ink but still closes up.
+    private static func word(
+        _ run: WritingRun,
+        reading words: [ReadWord],
+        in book: PenFontBook,
+        place: WordPlace,
+        lastSize: Double?
+    ) -> (paths: [[CGPoint]]?, place: SetWord, height: Double?, inkHeight: Double?, stretch: Double?) {
+        let size = place.sizes.size(for: run.letterHeight, isShort: true, line: place.line?.size, last: lastSize)
+        let kept = run.kept(size: size, after: place.previous, on: place.line)
+        let said = words.map(\.text).joined(separator: " ")
+        guard !words.isEmpty, words.allSatisfy(\.isClear), let set = book.words(in: said) else { return (nil, kept, nil, nil, nil) }
+        let stretch = run.stretch(to: set, saying: said, xHeight: book.xHeight, letterWidth: book.letterWidth)
+        let height = run.fitted(to: set, saying: said, xHeight: book.xHeight)
+        let isShort = said.filter(\.isLetter).count < 3
+        let nextSize = place.sizes.size(for: height.letterHeight, inked: height.inkHeight, isShort: isShort, line: place.line?.size, last: lastSize)
+        guard stretch.map(place.hand.fits) ?? true,
+              let found = height.set(PenWord(set, space: 0.8 * book.xHeight), xHeight: book.xHeight, size: nextSize, after: place.previous, on: place.line)
+        else { return (nil, kept, nil, nil, stretch) }
+        return (found.strokes, found.place, isShort ? nil : height.letterHeight, height.inkHeight, stretch)
     }
 
     static func finePoints(of stroke: PKStroke) -> [CGPoint] {

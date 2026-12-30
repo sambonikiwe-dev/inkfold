@@ -2,9 +2,9 @@ import InkfoldCore
 import PDFKit
 import PencilKit
 
-/// Changes handwriting a word at a time, once the pen has moved on to the next one
-/// or rests. Words are worked out while the pen keeps writing and put on the page
-/// only between strokes, so nothing being written is lost.
+/// Changes handwriting a word at a time, once the pen has moved on or rests, and closes
+/// each word up to the one before it. Words go on the page only between strokes, so
+/// nothing being written is lost.
 final class WordChanger {
     private enum State {
         case writing
@@ -25,9 +25,19 @@ final class WordChanger {
         var late: Set<Date> = []
         var text: String?
         var version = 0
+        var place: SetWord?
+        var anchor: Anchor?
     }
 
-    /// What a word turned into, waiting for the pen to lift.
+    /// A stroke of a word and where it was when the word's place was noted. How far it
+    /// is from there now shows whether the word was moved or undone since.
+    private struct Anchor {
+        let stroke: Date
+        let origin: CGPoint
+    }
+
+    /// What a word turned into, waiting for the pen to lift. `scene` are the strokes that
+    /// were on the page when work on it began.
     private struct Change {
         let word: Int
         let version: Int
@@ -35,15 +45,19 @@ final class WordChanger {
         let structure: Int
         let written: PenFontWriter.Outcome?
         let tidied: [PKStroke]
+        let previous: SetWord?
+        let printed: PrintedPage?
+        let scene: Set<Date>
     }
-
 
     weak var session: DocumentSession?
     var rest: TimeInterval = 0.7
     var read: ([PKStroke], Double, Double) async -> [ReadWord] = HandwritingReader.read
     private weak var page: PDFPage?
+    private let pagePrint = PagePrint()
     private var places = WrittenWords()
     private var hand = HandWidth()
+    private var sizes = LetterSizes()
     private var words: [Word] = []
     private var seen: Set<Date> = []
     private var arriving: Set<Date> = []
@@ -74,6 +88,7 @@ final class WordChanger {
 
     func reset() {
         restTimer?.cancel()
+        pagePrint.forget()
         page = nil
         places.startOver()
         words = []
@@ -104,10 +119,12 @@ final class WordChanger {
         }
     }
 
-    /// The first reading after the app opens is slow, so it's spent on the first
-    /// stroke, before a word is finished.
+    /// The first reading after the app opens is slow, and so is the first picture of a
+    /// page, so both are done while the first word is being written.
     private func wakeReader(with strokes: [PKStroke]) {
-        guard !isReaderAwake, let session, session.activePenFont != nil else { return }
+        guard let session, session.activePenFont != nil else { return }
+        _ = page.map(pagePrint.picture)
+        guard !isReaderAwake else { return }
         isReaderAwake = true
         let read = self.read
         Task.detached(priority: .utility) { _ = await read(strokes, 0, 20) }
@@ -215,6 +232,25 @@ final class WordChanger {
         return result
     }
 
+    /// The words after this one on its line, as far as they were already placed.
+    private func wordsAfter(_ index: Int, on page: PDFPage) -> [Int] {
+        Array(words.indices.dropFirst(index + 1).prefix { words[$0].continuesLine && words[$0].place != nil && isUntouched(words[$0], on: page) })
+    }
+
+    /// Where a finished word is now, or nil if it was never placed or is gone.
+    private func place(of index: Int, in live: [Date: PKStroke], on page: PDFPage) -> SetWord? {
+        let word = words[index]
+        guard let place = word.place, let anchor = word.anchor, let stroke = live[anchor.stroke],
+              isUntouched(word, on: page) else { return nil }
+        let origin = stroke.renderBounds.origin
+        return place.moved(by: CGVector(dx: origin.x - anchor.origin.x, dy: origin.y - anchor.origin.y))
+    }
+
+    private func previousPlace(of index: Int, in live: [Date: PKStroke], on page: PDFPage) -> SetWord? {
+        guard index > 0, words[index].continuesLine else { return nil }
+        return place(of: index - 1, in: live, on: page)
+    }
+
     /// Starts on the next word that is ready, one at a time and away from the main
     /// thread. The word before it helps to read it, but takes time, so it's left out
     /// when words are piling up.
@@ -240,11 +276,17 @@ final class WordChanger {
         let scene = asWritten(drawing, words: context + [index])
         let word = words[index]
         let dates = Set(word.ink.map(\.path.creationDate))
+        let previous = previousPlace(of: index, in: live, on: page)
+        let following = wordsAfter(index, on: page)
         let place = PenFontWriter.WordPlace(
+            covered: Set(context.flatMap { words[$0].hidden }),
             context: Set(context.flatMap { words[$0].ink.map(\.path.creationDate) }),
             before: earlier.compactMap { words[$0].text }.joined(separator: " "),
             after: textAfter(index),
-            hand: hand
+            hand: hand,
+            sizes: sizes,
+            previous: previous,
+            line: (Array(earlier.reversed()) + following).lazy.compactMap { self.place(of: $0, in: live, on: page) }.first
         )
         let oldest = Date(timeIntervalSinceNow: -AutoTidy.memory)
         untidied = untidied.filter { $0 > oldest }
@@ -258,15 +300,19 @@ final class WordChanger {
         let structure = session.structureVersion
         let round = self.round
         let read = self.read
+        let picture = font == nil ? nil : pagePrint.picture(of: page)
         isWorking = true
         Task.detached(priority: .userInitiated) { [weak self] in
+            let printed = await picture?.value
+            var place = place
+            place.printed = printed
             var written: PenFontWriter.Outcome?
             if let font {
                 written = await PenFontWriter.write(scene, writtenAt: dates, in: font, size: size, page: area, place: place, reading: read)
             }
             let left = toTidy.subtracting(written?.replaced.map(\.path.creationDate) ?? [])
             let tidied = left.isEmpty || written?.isHeld == true ? [] : InkTidy.tidy(written?.drawing ?? scene, writtenAt: left).changed
-            let change = Change(word: index, version: word.version, round: round, structure: structure, written: written, tidied: tidied)
+            let change = Change(word: index, version: word.version, round: round, structure: structure, written: written, tidied: tidied, previous: previous, printed: printed, scene: Set(live.keys))
             await self?.finished(change)
         }
     }
@@ -337,27 +383,119 @@ final class WordChanger {
         guard words[index].version == change.version else { return }
         guard isUntouched(words[index], on: page) else { return leave(index) }
         guard !forgetLostInk(of: index, on: page) else { return }
+        let drawing = session.ink.lift(page)
+        let live = Self.byDate(drawing.strokes)
+        guard change.previous == previousPlace(of: index, in: live, on: page) else {
+            words[index].state = .ready
+            return
+        }
+        guard !isInTheWay(of: change, on: live) else {
+            words[index].state = .ready
+            return
+        }
         if change.written?.isHeld == true {
             words[index].state = words[index].isLast ? .ready : .held
             return
         }
-        let drawing = session.ink.lift(page)
-        let live = Self.byDate(drawing.strokes)
         words[index].state = .settled
         words[index].text = change.written?.text ?? ""
         if let stretch = change.written?.stretch {
             hand.learn(stretch)
         }
+        if let height = change.written?.height {
+            sizes.learn(height, inked: change.written?.inkHeight)
+        }
+        let hadLetters = !words[index].letters.isEmpty
         let (removed, added) = change.written.map { settle(index, as: $0, over: live) } ?? ([], [])
-        let tidied = settle(change.tidied, over: live)
-        guard !removed.isEmpty || !tidied.isEmpty else { return }
+        var changed = settle(change.tidied, over: live)
+        var moved: [Int] = []
+        if !(hadLetters && removed.isEmpty) {
+            let known = live.filter { !removed.contains($0.key) }.merging(changed) { $1 }.merging(Self.byDate(added)) { $1 }
+            let moves = closeUp(index, to: change.written?.place, over: known, on: page, printed: change.printed)
+            changed.merge(moves.strokes) { $1 }
+            moved = moves.words
+        }
+        guard !removed.isEmpty || !changed.isEmpty else { return }
         let place = drawing.strokes.firstIndex { removed.contains($0.path.creationDate) }
         let strokes = drawing.strokes.enumerated().flatMap { number, stroke -> [PKStroke] in
             let date = stroke.path.creationDate
-            let own = removed.contains(date) ? [] : [tidied[date] ?? stroke]
-            return number == place ? added + own : own
+            let own = removed.contains(date) ? [] : [changed[date] ?? stroke]
+            return number == place ? added.map { changed[$0.path.creationDate] ?? $0 } + own : own
+        }
+        let now = Self.byDate(strokes)
+        for word in moved {
+            places.show(word, as: shownDates(of: words[word]).compactMap { now[$0] }.map(PenFontWriter.finePoints))
         }
         session.replaceDrawing(on: page, with: PKDrawing(strokes: strokes), undoingTo: drawing)
+    }
+
+    /// Whether something was drawn where a word would go while it was being worked out.
+    /// The words that follow it on its line are always to the right of it.
+    private func isInTheWay(of change: Change, on live: [Date: PKStroke]) -> Bool {
+        guard let place = change.written?.place else { return false }
+        let own = wordsBefore(change.word) + [change.word] + words.indices.dropFirst(change.word + 1).prefix { words[$0].continuesLine }
+        let known = change.scene.union(own.flatMap { words[$0].letters.union(words[$0].ink.map(\.path.creationDate)) })
+        let ends = [change.previous?.end ?? place.start, place.start, place.end, place.inkStart, place.inkEnd]
+        var area = StrokeGeometry.annotationBounds(for: ends, lineWidth: 0, margin: 0)
+        area.origin.y -= place.size
+        area.size.height += 1.2 * place.size
+        return live.contains { !known.contains($0.key) && $0.value.renderBounds.intersects(area) }
+    }
+
+    private func shownDates(of word: Word) -> Set<Date> {
+        word.letters.union(word.ink.map(\.path.creationDate)).subtracting(word.hidden)
+    }
+
+    /// Notes where a word ended up, takes the ink it kept along, and brings the words
+    /// already placed after it back beside it. Gives the strokes that moved, by when
+    /// they were written, and the words that look different now.
+    private func closeUp(_ index: Int, to place: SetWord?, over live: [Date: PKStroke], on page: PDFPage, printed: PrintedPage?) -> (strokes: [Date: PKStroke], words: [Int]) {
+        words[index].place = nil
+        guard let place else { return ([:], []) }
+        let following = wordsAfter(index, on: page).compactMap { word in
+            self.place(of: word, in: live, on: page).map { (word: word, place: $0) }
+        }
+        var strokes = move(index, by: place.shift, over: live, takingLetters: false)
+        note(place, for: index, over: live.merging(strokes) { $1 })
+        var changed = [index]
+        var last = place
+        for next in following {
+            guard let word = changed.last, next.word == word + 1 else { break }
+            let others = ink(around: word, followedBy: following.map(\.word), over: live.merging(strokes) { $1 })
+            guard let pull = last.pull(on: next.place, around: others, printed: printed) else { break }
+            strokes.merge(move(next.word, by: pull, over: live, takingLetters: true)) { $1 }
+            last = next.place.moved(by: pull)
+            note(last, for: next.word, over: live.merging(strokes) { $1 })
+            changed.append(next.word)
+        }
+        return (strokes, changed)
+    }
+
+    /// The ink the next word mustn't land on: all but the words themselves. What a word
+    /// has besides its letters, like an underline, counts, because it may reach further.
+    private func ink(around word: Int, followedBy following: [Int], over live: [Date: PKStroke]) -> [[CGPoint]] {
+        let line = [word] + following.filter { $0 > word }
+        let known = Set(line.flatMap { words[$0].letters.union(words[$0].ink.map(\.path.creationDate)) })
+        let besides = shownDates(of: words[word]).subtracting(words[word].letters)
+        return live.filter { !known.subtracting(besides).contains($0.key) }.values.map(PenFontWriter.finePoints)
+    }
+
+    private func note(_ place: SetWord, for index: Int, over live: [Date: PKStroke]) {
+        let anchor = shownDates(of: words[index]).min().flatMap { live[$0] }
+        words[index].place = place
+        words[index].anchor = anchor.map { Anchor(stroke: $0.path.creationDate, origin: $0.renderBounds.origin) }
+    }
+
+    private func move(_ index: Int, by shift: CGVector, over live: [Date: PKStroke], takingLetters: Bool) -> [Date: PKStroke] {
+        guard abs(shift.dx) + abs(shift.dy) > 0.01 else { return [:] }
+        let moved = { (stroke: PKStroke) -> PKStroke in
+            var stroke = stroke
+            stroke.transform = stroke.transform.concatenating(CGAffineTransform(translationX: shift.dx, y: shift.dy))
+            return stroke
+        }
+        words[index].ink = words[index].ink.map(moved)
+        let dates = takingLetters ? shownDates(of: words[index]) : shownDates(of: words[index]).subtracting(words[index].letters)
+        return Dictionary(uniqueKeysWithValues: dates.compactMap { date in live[date].map { (date, moved($0)) } })
     }
 
     /// Drops a word's strokes that were undone or erased since, and says whether there
