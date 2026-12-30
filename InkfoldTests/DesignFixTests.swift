@@ -1,5 +1,6 @@
 import InkfoldCore
 import PDFKit
+import SwiftUI
 import XCTest
 @testable import Inkfold
 
@@ -39,6 +40,25 @@ final class DesignFixTests: XCTestCase {
             XCTAssertEqual(Double(green), expected.green, accuracy: 0.004)
             XCTAssertEqual(Double(blue), expected.blue, accuracy: 0.004)
         }
+    }
+
+    /// The grey is the tool bar's own over a white page, read from a dark mode picture.
+    func testToolBarIconsStandOutInDarkModeAndKeepTheAppsBlueInLight() {
+        XCTAssertEqual(MarkupToolbar.blue(in: .light), .accentColor)
+        let dark = UITraitCollection(userInterfaceStyle: .dark)
+        let icon = luminance(UIColor(MarkupToolbar.blue(in: .dark)).resolvedColor(with: dark))
+        let bar = luminance(UIColor(white: 83 / 255, alpha: 1))
+        XCTAssertGreaterThan((icon + 0.05) / (bar + 0.05), 4)
+    }
+
+    private func luminance(_ colour: UIColor) -> Double {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+        colour.getRed(&red, green: &green, blue: &blue, alpha: nil)
+        let parts = [red, green, blue].map { part -> Double in
+            let value = Double(part)
+            return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
     }
 
     func testOneStrokeUnderTextMakesAnUnderline() throws {
