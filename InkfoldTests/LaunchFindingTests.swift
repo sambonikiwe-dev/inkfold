@@ -120,9 +120,59 @@ final class LaunchFindingTests: XCTestCase {
 
     func testABackupThatCannotBeListedDoesNotCount() throws {
         let backups = BackupStore(folder: backupFolder)
-        try FileManager.default.createDirectory(at: backupFolder.appendingPathComponent("index.json"), withIntermediateDirectories: true)
-        XCTAssertNil(backups.makeBackup(of: TestPDFs.data(pages: 1), displayName: "Notes.pdf"))
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: backupFolder.path), ["index.json"])
+        let list = backupFolder.appendingPathComponent("index.json")
+        for contents in ["[]", "[{"] {
+            try Data(contents.utf8).write(to: list)
+            try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: list.path)
+            defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: list.path) }
+            XCTAssertNil(backups.makeBackup(of: TestPDFs.data(pages: 1), displayName: "Notes.pdf"))
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: backupFolder.path), ["index.json"])
+            XCTAssertEqual(try Data(contentsOf: list), Data(contents.utf8))
+        }
+    }
+
+    private func keptLists() throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: backupFolder, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("index-kept-") }
+    }
+
+    func testBackupsStayInTheLibraryWhenTheirListCannotBeRead() throws {
+        let earlier = BackupStore(folder: backupFolder)
+        let mine = try XCTUnwrap(earlier.makeBackup(of: TestPDFs.data(pages: 1), displayName: "Thesis (my edits).pdf", holdsEdits: true))
+        let unreadable = Data("[{\"id\":".utf8)
+        try unreadable.write(to: backupFolder.appendingPathComponent("index.json"))
+
+        let store = makeStore()
+        XCTAssertEqual(store.backups.map(\.id), [mine.id])
+        XCTAssertEqual(store.backups.map(\.kind), ["Backup"])
+        let model = makeModel(store)
+        let session = try open(makePDF(), in: model)
+        XCTAssertNotNil(session.backup)
+        XCTAssertEqual(store.backups.map(\.id), [mine.id])
+        model.close(session)
+        wait(for: "closed") { model.openSession == nil }
+        XCTAssertEqual(store.backups.map(\.id), [mine.id])
+        XCTAssertEqual(try keptLists().map { try Data(contentsOf: $0) }, [unreadable])
+    }
+
+    func testBackupsGetTheirNamesBackOnceTheListCanBeRead() throws {
+        let earlier = BackupStore(folder: backupFolder)
+        let mine = try XCTUnwrap(earlier.makeBackup(of: TestPDFs.data(pages: 1), displayName: "Thesis (my edits).pdf", holdsEdits: true))
+        let discarded = try XCTUnwrap(earlier.makeBackup(of: TestPDFs.data(pages: 1), displayName: "Old.pdf"))
+        let list = backupFolder.appendingPathComponent("index.json")
+        let readable = try Data(contentsOf: list)
+        try Data("[{".utf8).write(to: list)
+        let backups = BackupStore(folder: backupFolder)
+        let new = try XCTUnwrap(backups.makeBackup(of: TestPDFs.data(pages: 1), displayName: "New.pdf"))
+        backups.discard(discarded)
+        let kept = try keptLists()
+        try readable.write(to: XCTUnwrap(kept.first))
+
+        let reopened = BackupStore(folder: backupFolder)
+        XCTAssertEqual(reopened.entries().map(\.id), [new.id, mine.id])
+        XCTAssertEqual(reopened.entries().map(\.displayName), ["New.pdf", "Thesis (my edits).pdf"])
+        XCTAssertEqual(reopened.entries().map(\.kind), ["Original", "Your version"])
+        XCTAssertEqual(try keptLists(), [])
     }
 
     func testBackupsListedByEarlierVersionsStillShow() throws {

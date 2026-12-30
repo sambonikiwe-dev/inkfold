@@ -234,7 +234,7 @@ struct LibraryView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(backup.displayName)
-                        Text("\(backup.holdsEdits == true ? "Your version" : "Original") kept \(backup.createdAt.formatted(.relative(presentation: .named)))")
+                        Text("\(backup.kind) kept \(backup.createdAt.formatted(.relative(presentation: .named)))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -252,8 +252,13 @@ struct LibraryView: View {
         } header: {
             Text("Backups")
         } footer: {
-            Text("Inkfold keeps the original of each PDF until your changes are saved back. These were left after the app closed unexpectedly or a save failed. A name ending in (my edits) is your own version, with your notes in it.")
+            Text("Inkfold keeps the original of each PDF until your changes are saved back. These were left after the app closed unexpectedly or a save failed. A name ending in (my edits) is your own version, with your notes in it.\(unnamedHint)")
         }
+    }
+
+    private var unnamedHint: String {
+        guard model.backups.contains(where: { $0.isUnlisted == true }) else { return "" }
+        return " Inkfold lost the name of an Unnamed PDF. It may hold your notes, so share it and look inside before you discard it."
     }
 
     /// Inside a button the secondary style is a faded blue, which nearly vanishes on
