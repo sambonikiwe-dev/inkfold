@@ -28,6 +28,19 @@ final class DesignFixTests: XCTestCase {
         page.annotations.compactMap(\.type)
     }
 
+    func testTheAppsBlueIsDarkerInLightModeOnly() throws {
+        let accent = try XCTUnwrap(UIColor(named: "AccentColor"))
+        for (style, hex) in [(UIUserInterfaceStyle.light, "#2457C5"), (.dark, "#346BF9")] {
+            let shown = accent.resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+            let expected = try XCTUnwrap(InkColour(hex: hex))
+            var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+            shown.getRed(&red, green: &green, blue: &blue, alpha: nil)
+            XCTAssertEqual(Double(red), expected.red, accuracy: 0.004)
+            XCTAssertEqual(Double(green), expected.green, accuracy: 0.004)
+            XCTAssertEqual(Double(blue), expected.blue, accuracy: 0.004)
+        }
+    }
+
     func testOneStrokeUnderTextMakesAnUnderline() throws {
         let session = try openSession()
         let page = try XCTUnwrap(session.engine.document.page(at: 0))

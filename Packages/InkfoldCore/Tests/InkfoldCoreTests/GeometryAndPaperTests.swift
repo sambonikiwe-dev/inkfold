@@ -52,4 +52,14 @@ final class GeometryAndPaperTests: XCTestCase {
         XCTAssertEqual(InkColour(hex: "#FF0000"), InkColour(red: 1, green: 0, blue: 0))
         XCTAssertNil(InkColour(hex: "nope"))
     }
+
+    /// The choice is saved by position, so a green pen picked in an older version opens as teal.
+    func testTheFourthPenIsTealAndASavedChoiceOfItStillWorks() throws {
+        var palette = ToolPalette()
+        palette.select(colourIndex: 3, for: .pen)
+        let reopened = try JSONDecoder().decode(ToolPalette.self, from: JSONEncoder().encode(palette))
+        XCTAssertEqual(reopened.colour(for: .pen), InkColour(hex: "#0C8599"))
+        XCTAssertEqual(ToolPalette.colourNames(for: .pen), ["Black", "Blue", "Red", "Teal"])
+        XCTAssertEqual(ToolPalette.colourNames(for: .pen).count, ToolPalette.penColours.count)
+    }
 }
